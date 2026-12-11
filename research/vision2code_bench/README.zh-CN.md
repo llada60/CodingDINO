@@ -69,7 +69,7 @@ checkpoint，使用完全相同的 medium/160k Harness 进行评估：
 ```bash
 # 检查执行计划
 bash temp/run_codingdino_base_3dharness.sh --dry-run
-# 检查 dl1 服务和模型，无需启动生成
+# 检查已运行的本机 vLLM
 bash temp/run_codingdino_base_3dharness.sh --check-server
 # 一条样本，先验证生成闭环
 bash temp/run_codingdino_base_3dharness.sh --limit 1 --no-score
@@ -83,20 +83,18 @@ bash temp/run_codingdino_base_3dharness.sh \
   --base-url https://your-server/v1 --model-name my-checkpoint --concurrency 4
 ```
 
-在 **gbc1** 上运行，默认连接 dl1 已启动的
-`https://8000--main--dl1--wenri.b3.hk/v1`，自动发现唯一的 served model ID。
-`--base-url`、`--model-name` 分别选择服务地址和模型名；服务器提供多个模型时必须指定名称。
-远程模式允许非原始 Qwen3.8-27B 权重。服务须兼容现有 Qwen 风格的多模态、工具调用和
-medium 思考请求，并报告至少 163840 tokens 上下文。提示词、几何辅助库、渲染、采样和
-交互预算保持一致。与参考启动器一致，支持
-`QWEN3_OPENAI_BASE_URL` / `VLLM_OPENAI_BASE_URL` 和 `QWEN3_MODEL` / `VLLM_MODEL_NAME`。
-环境变量优先于本仓库 `.env`，再读取 `~/3DHarnessBench/.env`；认证使用
-`VLLM_API_KEY` 或 `OPENAI_API_KEY`。
+脚本默认在运行命令的机器上启动或复用 `127.0.0.1:8000` 的 vLLM。
+在 [`codingdino-base-3dharness.yaml`](configs/codingdino-base-3dharness.yaml) 中设置
+`model_source`，默认路径是 `/home/ubuntu/models/Qwen3.8-27B`。
+脚本检查权重分片，链接 `~/3DHarnessBench/data/benchmark`，并复用其指标缓存。
+生成、Blender 渲染和官方评分都在本机执行。`--keep-server` 保留脚本启动的服务。
 
-Harness、Blender 渲染和官方评分在 gbc1 执行，不会启动或停止 dl1 服务。
-本机 `~/models/Qwen3.8-27B` 仅需 config/tokenizer 资源，无需完整权重分片。
-脚本链接 `~/3DHarnessBench/data/benchmark` 并复用其 HF 指标缓存。
-显式传 `--local` 才会启动或验证本机服务，此模式要求完整本机权重，且只停止自身启动的服务。
+评估已有服务时用 `--base-url` 指定地址。如果服务提供多个模型，可通过
+`--model-name`、`QWEN3_MODEL` 或 `VLLM_MODEL_NAME` 指定模型名。
+服务须支持 Qwen 风格的多模态、工具调用和 medium 思考请求，并报告至少 163840 tokens
+上下文。该模式使用 `model_source` 下的配置和分词器资源。认证使用 `VLLM_API_KEY`
+或 `OPENAI_API_KEY`。环境变量优先于本仓库的 `.env`，随后读取 `~/3DHarnessBench/.env`。
+
 `--device auto` 默认使用本机 CUDA；若本机 8000 端口仍被占用，则用 CPU 评分。
 可用 `--device cuda` / `cpu` 指定。
 `--score-only` 只评分，`--run-dir` 可指定本 repo 的 `outputs/` 下的新目录。

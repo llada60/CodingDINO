@@ -225,10 +225,17 @@ pixi run --locked -e learner check-rl-config outputs/3DCodeData-GRPO/configs/rl.
 OpenHands 源码。`learner` 使用 NeMo RL 所需的 Transformers 5.12.1 来检查生成的配置。
 正式启动仍需要训练节点上的 Megatron/vLLM 运行时及通过验证的 CUDA 记录。
 
-正式训练前，在训练节点上配置并检查 TCP 转发。预设中的
-`external_reward.server_url` 指向转发在本机监听的地址。现有的
-`POST /run` 以源码为输入，这个预设需要远程服务提供 `POST /score-blend`。
-启动时会用 `OPTIONS /score-blend` 检查服务是否声明支持 POST。
+训练在运行命令的机器上使用四张 GPU。更换训练起点时，在预设中修改 `model`，
+或在生成实验配置时传入 `--model /path/to/checkpoint`。
+在运行评分的机器上，从 3DCodePerception 启动
+`pixi run reward-service --config configs/service-reward.yaml`。预设通过本机的
+`127.0.0.1:8720` 访问 `POST /score-blend`，跨机器部署时将奖励服务转发到这个端口。
+训练启动时会检查接口是否可用。
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1,2,3 JOB_ID=1001 \
+  ./v2c rl train --campaign outputs/3DCodeData-GRPO
+```
 
 评分请求使用 multipart 表单。字段 `scene` 是完成提交对应的 `.blend` 文件，
 `metadata` 是包含 `run_id`、`object_id`、`split`、`metric_weights`、

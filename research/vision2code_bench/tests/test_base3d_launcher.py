@@ -113,6 +113,41 @@ def prepared_run(tmp_path, monkeypatch):
     return tmp_path / "outputs/run"
 
 
+def test_default_generation_starts_local_vllm(prepared_run, monkeypatch):
+    monkeypatch.setenv("QWEN3_OPENAI_BASE_URL", "https://stale.example/v1")
+    monkeypatch.setenv("VLLM_OPENAI_BASE_URL", "https://other.example/v1")
+    monkeypatch.setenv("QWEN3_MODEL", "stale-model")
+    commands = []
+    monkeypatch.setattr(launcher, "run", lambda *args: commands.append(list(args)))
+    discovery = Mock(side_effect=[None, {"id": launcher.MODEL}])
+    monkeypatch.setattr(launcher, "model_card", discovery)
+    server = Mock()
+    server.poll.return_value = None
+    popen = Mock(return_value=server)
+    monkeypatch.setattr(launcher.subprocess, "Popen", popen)
+    stop = Mock()
+    monkeypatch.setattr(launcher, "stop", stop)
+    monkeypatch.setattr(
+        "sys.argv",
+        ["base3d", "--limit", "1", "--no-score", "--run-dir", str(prepared_run)],
+    )
+
+    launcher.main()
+
+    assert ["pixi", "install", "--locked", "-e", "serve"] in commands
+    assert ["pixi", "run", "prepare-3d-base"] in commands
+    assert popen.call_args.args[0][:5] == ["pixi", "run", "-e", "serve", "serve-3d-base"]
+    assert discovery.call_count == 2
+    discovery.assert_called_with(
+        launcher.LOCAL_BASE_URL, model_name=launcher.MODEL, local=True
+    )
+    inference = next(command for command in commands if "infer" in command)
+    assert inference[inference.index("--endpoint") + 1] == (
+        launcher.LOCAL_BASE_URL + "/chat/completions"
+    )
+    stop.assert_called_once_with(server)
+
+
 @pytest.mark.parametrize("model_name", ["remote-base", "finetuned/blender-9b-step1612"])
 def test_remote_generation_forwards_model_and_never_manages_server(
     prepared_run, registry, monkeypatch, model_name
@@ -193,7 +228,7 @@ def test_score_only_preserves_remote_provenance_without_server(
     prepared_run, monkeypatch
 ):
     serving = {
-        "base_url": launcher.REMOTE_BASE_URL,
+        "base_url": "https://vllm.example/v1",
         "model": "remote-base",
         "root": "/dl1/models/Qwen3.8-27B",
         "max_model_len": 229376,
@@ -364,7 +399,7 @@ def test_remote_failure_does_not_fall_back_to_local(monkeypatch):
 
     monkeypatch.setattr(launcher.urllib.request, "urlopen", unavailable)
     with pytest.raises(RuntimeError, match="Cannot reach"):
-        launcher.model_card(launcher.REMOTE_BASE_URL, model_name=None, local=False)
+        launcher.model_card("https://vllm.example/v1", model_name=None, local=False)
     assert (
         launcher.model_card(
             launcher.LOCAL_BASE_URL, model_name=launcher.MODEL, local=True

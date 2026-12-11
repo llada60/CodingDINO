@@ -3,7 +3,7 @@
 # The paper does not fully specify the original Base row's sampling/runtime state;
 # preserve this configuration and report deviations when comparing its scores.
 data_source: ~/3DHarnessBench/data/benchmark
-model_source: ~/models/Qwen3.8-27B
+model_source: /home/ubuntu/models/Qwen3.8-27B
 expected_samples: 100
 served_model_name: CodingDINO-Base
 harness_overrides:

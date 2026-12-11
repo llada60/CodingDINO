@@ -81,26 +81,24 @@ bash temp/run_codingdino_base_3dharness.sh \
   --base-url https://your-server/v1 --model-name my-checkpoint --concurrency 4
 ```
 
-Run the dedicated script on gbc1: by default it connects to the existing dl1 API
-at `https://8000--main--dl1--wenri.b3.hk/v1` and discovers its sole served model ID.
-`--base-url` selects the endpoint and `--model-name` selects the exact served ID;
-selection is required when the server lists multiple models. Remote checkpoints
-are no longer restricted to original Qwen3.8-27B weights. The endpoint must support
-the existing Qwen-style multimodal/tool-calling requests and medium reasoning
-controls, and report at least 163840 context tokens. Prompts, geometry helpers,
-rendering, sampling and interaction budgets stay fixed. As in
-`~/3DHarnessBench/scripts/infer_checkpoint.sh`,
-`QWEN3_OPENAI_BASE_URL`/`VLLM_OPENAI_BASE_URL` and `QWEN3_MODEL`/`VLLM_MODEL_NAME`
-are supported. Exported variables take precedence over this repository's `.env`,
-then `~/3DHarnessBench/.env`; authentication uses `VLLM_API_KEY` or `OPENAI_API_KEY`.
+The launcher starts or reuses vLLM at `127.0.0.1:8000` on the machine running the
+command. Set `model_source` in
+[`codingdino-base-3dharness.yaml`](configs/codingdino-base-3dharness.yaml) to the
+original checkpoint directory. It defaults to `/home/ubuntu/models/Qwen3.8-27B`.
+The launcher checks the local weight shards, links `~/3DHarnessBench/data/benchmark`
+and reuses the benchmark's metric cache. Generation, Blender rendering and
+official scoring run on the same machine. `--check-server` checks a running
+service. `--keep-server` keeps a vLLM process started by the launcher.
 
-Generation orchestration, Blender rendering and official scoring run on gbc1;
-the remote server is never started or stopped. The local
-`~/models/Qwen3.8-27B` directory needs config/tokenizer assets, without weight
-shards. The script links `~/3DHarnessBench/data/benchmark` and reuses the
-benchmark's metric cache. Use `--local` explicitly to start or verify a local
-Base server, which requires complete local weights. It stops only a server it
-started. Device `auto` uses local CUDA unless localhost port 8000 remains occupied,
+Use `--base-url` to evaluate an existing service. Select the exact served ID
+with `--model-name`, `QWEN3_MODEL` or `VLLM_MODEL_NAME` if it lists multiple
+models. The API must support Qwen-style multimodal requests, tool calls and
+medium reasoning and advertise at least 163840 context tokens. This mode uses
+the config and tokenizer assets under `model_source`. Authentication uses
+`VLLM_API_KEY` or `OPENAI_API_KEY`. Exported variables take precedence over this
+repository's `.env`, followed by `~/3DHarnessBench/.env`.
+
+Device `auto` uses local CUDA unless localhost port 8000 remains occupied,
 in which case it uses CPU. `--device cuda`/`cpu` overrides this choice.
 Use `--score-only` for completed runs and `--run-dir` for a new output directory.
 The original `Qwen/Qwen3.8-27B` keeps the default 100-case result at

@@ -21,7 +21,6 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 PREPARED = ROOT / ".pixi/config/codingdino-base-3dharness"
 MODEL = "CodingDINO-Base"
-REMOTE_BASE_URL = "https://8000--main--dl1--wenri.b3.hk/v1"
 LOCAL_BASE_URL = "http://127.0.0.1:8000/v1"
 
 
@@ -59,7 +58,7 @@ def model_card(base_url: str, *, model_name: str | None, local: bool) -> dict | 
         if local:
             return None
         raise RuntimeError(
-            f"Cannot reach {base_url}; check the dl1 service and network access"
+            f"Cannot reach {base_url}; check the serving process and network access"
         ) from None
     cards = data["data"]
     if model_name is not None:
@@ -194,16 +193,10 @@ def main():
     load_dotenv(ROOT / ".env", override=False)
     load_dotenv(Path.home() / "3DHarnessBench/.env", override=False)
     parser = argparse.ArgumentParser(description=__doc__)
-    endpoint = parser.add_mutually_exclusive_group()
-    endpoint.add_argument(
+    parser.add_argument(
         "--base-url",
         "--endpoint",
-        help="Existing server API URL; defaults to dl1 (or QWEN3_OPENAI_BASE_URL/VLLM_OPENAI_BASE_URL)",
-    )
-    endpoint.add_argument(
-        "--local",
-        action="store_true",
-        help="Start/reuse a managed local Base server instead of dl1",
+        help="Use an existing serving endpoint; by default manage vLLM on this machine",
     )
     parser.add_argument(
         "--model-name",
@@ -248,26 +241,18 @@ def main():
         help="Print the plan without installing or launching anything",
     )
     args = parser.parse_args()
+    managed_local = args.base_url is None
     if not 1 <= args.limit <= 100 or args.concurrency < 1:
         parser.error("--limit must be 1..100 and --concurrency must be positive")
     if args.no_score and args.score_only:
         parser.error("--no-score and --score-only are mutually exclusive")
     if args.check_server and args.score_only:
         parser.error("--check-server and --score-only are mutually exclusive")
-    if args.keep_server and not args.local:
-        parser.error(
-            "--keep-server applies only to --local; remote servers are always left running"
-        )
+    if args.keep_server and not managed_local:
+        parser.error("--keep-server cannot be combined with --base-url")
     try:
         base_url = normalize_base_url(
-            LOCAL_BASE_URL
-            if args.local
-            else (
-                args.base_url
-                or os.environ.get("QWEN3_OPENAI_BASE_URL")
-                or os.environ.get("VLLM_OPENAI_BASE_URL")
-                or REMOTE_BASE_URL
-            )
+            LOCAL_BASE_URL if managed_local else args.base_url
         )
     except ValueError as error:
         parser.error(str(error))
@@ -275,20 +260,20 @@ def main():
     if model_name is None:
         model_name = (
             MODEL
-            if args.local
+            if managed_local and not args.score_only
             else (os.environ.get("QWEN3_MODEL") or os.environ.get("VLLM_MODEL_NAME"))
-        )
-    if args.local and model_name != MODEL:
-        parser.error(
-            "--local serves CodingDINO-Base; use --base-url for another existing service"
         )
     if model_name is not None and not model_name.strip():
         parser.error("--model-name must not be empty")
+    if managed_local and not args.score_only and model_name != MODEL:
+        parser.error(
+            "The managed server serves CodingDINO-Base; use --base-url for another model"
+        )
     card = None
     if not args.dry_run and (
-        args.check_server or (not args.local and not args.score_only)
+        args.check_server or (not managed_local and not args.score_only)
     ):
-        card = model_card(base_url, model_name=model_name, local=args.local)
+        card = model_card(base_url, model_name=model_name, local=managed_local)
         if card is None:
             raise RuntimeError("Local server is not running")
     selected_model = card["id"] if card is not None else model_name
@@ -311,7 +296,7 @@ def main():
     )
     print(
         f"Server: {base_url}; served model: {model_name or 'auto-discover'}; "
-        f"mode: {'managed local' if args.local else 'existing remote/unmanaged'}",
+        f"mode: {'managed local' if managed_local else 'existing server'}",
         flush=True,
     )
     print(
@@ -342,8 +327,8 @@ def main():
         else:
             steps.append(
                 "start/validate local server"
-                if args.local
-                else "discover remote model (never start/stop remote server)"
+                if managed_local
+                else "discover served model"
             )
             steps.extend(["generate", "export all selected receipts"])
             steps.append(
@@ -362,18 +347,23 @@ def main():
     environments = ["default", "sandbox"]
     if not args.no_score:
         environments.append("score")
-    if args.local and not args.score_only:
+    if managed_local and not args.score_only:
         environments.append("serve")
     for environment in environments:
         run("pixi", "install", "--locked", "-e", environment)
-    run("pixi", "run", "prepare-3d-base", *([] if args.local else ["--tokenizer-only"]))
+    run(
+        "pixi",
+        "run",
+        "prepare-3d-base",
+        *(["--tokenizer-only"] if args.score_only or not managed_local else []),
+    )
     run("pixi", "run", "setup-sources")
     run("pixi", "run", "setup-sandboxes")
     run("pixi", "run", "link-3d-metrics")
     owned_server = None
     try:
         if not args.score_only:
-            if args.local:
+            if managed_local:
                 card = model_card(base_url, model_name=model_name, local=True)
             if card is None:
                 folder.mkdir(parents=True, exist_ok=True)
@@ -410,7 +400,7 @@ def main():
                 )
         serving = (
             None
-            if args.local or card is None
+            if managed_local or card is None
             else {
                 "base_url": base_url,
                 "model": card["id"],
