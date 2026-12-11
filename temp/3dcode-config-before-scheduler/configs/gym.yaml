@@ -1,0 +1,211 @@
+{
+  "vision2code_agent": {
+    "responses_api_agents": {
+      "swe_agents": {
+        "entrypoint": "vision2code_v1_app.py",
+        "agent_cls": "Vision2CodeV1Agent",
+        "model_server": {
+          "type": "responses_api_models",
+          "name": "policy_model"
+        },
+        "model": "/home/ubuntu/models/Qwen3.8-27B",
+        "workspace_base": "/home/ubuntu/CodingDINO/outputs/3DCodeData-GRPO/run/rollouts",
+        "concurrency": 32,
+        "use_capture_ledger": true,
+        "harness": {
+          "harness_version": "vision2code_harness_v1",
+          "agent": "codex",
+          "max_model_calls": 100,
+          "max_tool_calls": 100,
+          "max_renders": 6,
+          "max_output_tokens": 163840,
+          "max_turn_tokens": 16384,
+          "context_tokens": 163840,
+          "wall_seconds": null,
+          "context_tokenizer": "/home/ubuntu/models/Qwen3.8-27B",
+          "temperature": 1.0,
+          "top_p": null,
+          "thinking": true,
+          "model_family": "qwen",
+          "qwen_reasoning_effort": "medium",
+          "deepseek_reasoning_effort": 25,
+          "thinking_budget_tokens": 4096,
+          "context_budget_source": "local_bound",
+          "max_unsubmitted_prose_corrections": 0,
+          "first_render_warning_context_tokens": 65536,
+          "video_frames": 8,
+          "video_fps": 2.0,
+          "video_max_frames": 128,
+          "video_max_side": 512,
+          "video_input_max_edge": 768,
+          "video_initial_attachment": "scoring_frames",
+          "video_frame_labels": true,
+          "video_instruction_delivery": "read_only",
+          "video_detailed_comparison": true,
+          "shell_base": "/home/ubuntu/CodingDINO/runtime/sandboxes/shell",
+          "runtime_profiles": {
+            "html": {
+              "task_types": [
+                "html"
+              ],
+              "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+              "memory_bytes": 3221225472,
+              "cpu_seconds": 240
+            },
+            "video_html": {
+              "task_types": [
+                "html"
+              ],
+              "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+              "memory_bytes": 3221225472,
+              "cpu_seconds": 240,
+              "temporal": {
+                "max_frames_per_render": 128,
+                "independent_frames": true,
+                "software_canvas": true,
+                "validate_webgl_uniforms": true
+              }
+            },
+            "svg": {
+              "task_types": [
+                "svg"
+              ],
+              "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+              "memory_bytes": 3221225472,
+              "cpu_seconds": 240
+            },
+            "video_svg": {
+              "task_types": [
+                "svg"
+              ],
+              "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+              "memory_bytes": 3221225472,
+              "cpu_seconds": 240,
+              "temporal": {
+                "max_frames_per_render": 128,
+                "independent_frames": true,
+                "software_canvas": true
+              }
+            },
+            "threejs": {
+              "task_types": [
+                "threejs"
+              ],
+              "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+              "memory_bytes": 3221225472,
+              "cpu_seconds": 240
+            },
+            "video_threejs": {
+              "task_types": [
+                "threejs"
+              ],
+              "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+              "memory_bytes": 3221225472,
+              "cpu_seconds": 240,
+              "temporal": {
+                "max_frames_per_render": 128,
+                "independent_frames": true,
+                "software_canvas": true,
+                "validate_webgl_uniforms": true
+              }
+            },
+            "blender": {
+              "config": {
+                "build_hash": "a3db93c5b259",
+                "cpu_seconds": 240,
+                "jail": "/home/ubuntu/CodingDINO/runtime/sandboxes/blender5",
+                "memory_mb": 8192,
+                "min_faces": 1,
+                "require_checks": false,
+                "resolution": 512,
+                "samples": 8,
+                "threads": 2,
+                "timeout_seconds": 300,
+                "version": "5.0.1",
+                "workers": 4,
+                "auxiliary_views": false,
+                "background": "white"
+              },
+              "contract": "blender_5_0_1",
+              "task_types": [
+                "blender"
+              ]
+            },
+            "pythoncode": {
+              "task_types": [
+                "chart"
+              ],
+              "dialect": "python",
+              "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/pythoncode",
+              "render_base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+              "memory_bytes": 2147483648,
+              "options": {
+                "seed": 42,
+                "dpi": 150
+              }
+            }
+          },
+          "task_profiles": {
+            "html": "html",
+            "video_html": "video_html",
+            "svg": "svg",
+            "video_svg": "video_svg",
+            "threejs": "threejs",
+            "video_threejs": "video_threejs",
+            "blender": "blender",
+            "video_blender": "blender",
+            "chart": "pythoncode",
+            "video_chart": "pythoncode"
+          },
+          "threejs_asset": "/home/ubuntu/CodingDINO/runtime/assets/three.module.js",
+          "use_geometry_helpers": true,
+          "candidate_visual_review": false,
+          "efficiency": {
+            "enabled": true,
+            "history_rounds": 6,
+            "visual_rounds": 1,
+            "source_snapshot_chars": 65536,
+            "draft_after_calls": 8,
+            "truncation_retry_tokens": 8192,
+            "readonly_streak": 4,
+            "completion_warning_calls": 4,
+            "completion_warning_output_tokens": 8192,
+            "submission_reserve_tokens": 2048,
+            "submission_trigger_context_tokens": 6144,
+            "externalize_trace_images": true,
+            "render_comparison": true,
+            "compact_tool_feedback": true,
+            "feedback_diagnostic_limit": 5
+          },
+          "closeout_context_tokens": null,
+          "closeout_feedback_tokens": 16384,
+          "closeout_max_turn_tokens": 16384
+        },
+        "dino_reward": null,
+        "external_reward": {
+          "server_url": "http://127.0.0.1:8720/",
+          "request_timeout": 3600.0,
+          "chamfer_normalization": "rms_radius",
+          "chamfer_temperature": 1.0,
+          "metric_weights": {
+            "executability": 0.0,
+            "chamfer": 0.3,
+            "dinov3": 0.2,
+            "uni3d": 0.3,
+            "uni3d_image": 0.2
+          }
+        },
+        "reward_run_id": "3DCodeData-GRPO",
+        "reward_config": {
+          "encoder": "dinov2_l",
+          "dinov3_model": null,
+          "depth": null,
+          "depth_scope": "3d_only"
+        },
+        "system_prompt_path": "/home/ubuntu/CodingDINO/research/vision2code_agentic_rl/configs/harness/system_prompt.j2",
+        "task_prompts_path": "/home/ubuntu/CodingDINO/research/vision2code_agentic_rl/configs/harness/task_prompts.yaml",
+        "input_media_root": null
+      }
+    }
+  }
+}

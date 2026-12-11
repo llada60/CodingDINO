@@ -37,7 +37,7 @@
 | `harness`、`ffmpeg_bin` | Harness 的 YAML/JSON 路径以及 FFmpeg 可执行文件所在目录。媒体子进程调用该目录中的 `ffmpeg` 与 `ffprobe`。 |
 | `input_media_root` | 可选的媒体快照，通过 SHA256 定位输入及资源。否则使用各样本中填写的路径。 |
 
-准备时运行时路径依次取自预设、`V2C_LEARNER_RUNTIME` / `V2C_AGENT_RUNTIME`、按传入顺序应用的 `--override` 文件，后者优先。训练启动时可用 `V2C_LEARNER_PYTHON` 单独选择控制进程解释器。运行前准备各节点可按相同绝对路径访问的模型、数据、渲染沙箱和运行时。训练驱动使用分开的 Python 3.13 环境（`mcore` / `mcore_fast` 和 `vllm` / `vllm_fast`），会读取运行时父目录的 `bootstrap/` 内的 CUDA 内核测试记录和安装前后的 Torch 快照。vLLM 记录必须覆盖 8 张卡。各节点的 `NEMO_RL_UID_GID_POOL_CONFIG` 应设为本地站点配置的绝对路径。参见[运行时检查](src/vision2code_agentic_rl/runtime/environment.py)及[沙箱身份池](../../docs/vision2code-identity-pool.zh-CN.md)。
+准备时运行时路径依次取自预设、`V2C_LEARNER_RUNTIME` / `V2C_AGENT_RUNTIME`、按传入顺序应用的 `--override` 文件，后者优先。训练启动时可用 `V2C_LEARNER_PYTHON` 单独选择控制进程解释器。运行前准备各节点可按相同绝对路径访问的模型、数据、渲染沙箱和运行时。训练驱动使用分开的 Python 3.13 环境（`mcore` / `mcore_fast` 和 `vllm` / `vllm_fast`），会读取运行时父目录的 `bootstrap/` 内的 CUDA 内核测试记录和安装前后的 Torch 快照。vLLM 记录必须覆盖实验配置中每个节点分配的 GPU 数量。各节点的 `NEMO_RL_UID_GID_POOL_CONFIG` 应设为本地站点配置的绝对路径。参见[运行时检查](src/vision2code_agentic_rl/runtime/environment.py)及[沙箱身份池](../../docs/vision2code-identity-pool.zh-CN.md)。
 
 ### 2. 环境自检与单元测试
 
@@ -200,3 +200,40 @@ bash "$campaign/source/RL/research/vision2code_agentic_rl/scripts/train_rl.sh" \
 ```
 
 未冻结源码的实验可用 `./v2c rl train --campaign "$campaign"` 启动。默认每 5 个优化步验证一次。`run/evaluations/` 存放验证指标，`checkpoints/` 保存可恢复的训练状态，`best_validation_checkpoint.json` 记录选中的最佳模型。参见[统一 Harness](configs/harness/README.zh-CN.md)与[基准评测](../vision2code_bench/README.zh-CN.md)。
+
+### 5. 使用 3DCodeData 和远程奖励服务
+
+这套预设使用 `img2blender` 任务。将训练和验证 Parquet 文件放在 CodingDINO 的
+`data/3DCodeData-source/` 下。数据转换保留原有对象划分，把 Parquet 内嵌的第一张图
+（`Image_005.png`）写入 `data/3DCodeData/images/` 供模型读取。评估服务器使用对象编号
+查找完整参考数据。
+
+```bash
+pixi run --locked python -m vision2code_agentic_rl.training.prepare_3d_code_data \
+  --train data/3DCodeData-source/3DCodeData_train_2000.parquet \
+  --validation data/3DCodeData-source/3DCodeData_val_2000.parquet \
+  --view-index 0 --seed 42 --output data/3DCodeData
+
+pixi run --locked configure-rl-agent
+pixi run --locked python -m vision2code_agentic_rl.training.rl_config \
+  --settings research/vision2code_agentic_rl/configs/rl/qwen38_27b_medium_3d_code_data.yaml \
+  --campaign outputs/3DCodeData-GRPO
+pixi run --locked -e learner check-rl-config outputs/3DCodeData-GRPO/configs/rl.json
+```
+
+`configure-rl-agent` 将启动器使用的 agent 路径绑定到 Pixi 的 `default` 环境和现有
+OpenHands 源码。`learner` 使用 NeMo RL 所需的 Transformers 5.12.1 来检查生成的配置。
+正式启动仍需要训练节点上的 Megatron/vLLM 运行时及通过验证的 CUDA 记录。
+
+正式训练前，在训练节点上配置并检查 TCP 转发。预设中的
+`external_reward.server_url` 指向转发在本机监听的地址。现有的
+`POST /run` 以源码为输入，这个预设需要远程服务提供 `POST /score-blend`。
+启动时会用 `OPTIONS /score-blend` 检查服务是否声明支持 POST。
+
+评分请求使用 multipart 表单。字段 `scene` 是完成提交对应的 `.blend` 文件，
+`metadata` 是包含 `run_id`、`object_id`、`split`、`metric_weights`、
+`chamfer_normalization` 和 `chamfer_temperature` 的 JSON。服务返回 JSON，
+包含 `reward`、`status`、`executability`、`chamfer`、`dinov3`、`uni3d`
+和 `uni3d_image`。有效场景使用 `status: scored`，后三种失败状态为
+`execution_error`、`invalid_geometry` 和 `timeout`，此时奖励为零且相似度指标为 null。
+训练和验证都使用服务返回的 `reward`。

@@ -61,3 +61,14 @@ code_snapshots*/
 # Named rather than ignoring the directory shape: tests/test_suites/llm/
 # performance/ sits at that depth and is tracked.
 /tests/test_suites/**/metrics.json
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+
+# Local Pixi evaluation assets and outputs
+/CodingDINO-model/
+/data/3dharnessbench/
+/data/3DCodeData-source/
+/data/3DCodeData/
+/outputs/
+/runtime/sandboxes/

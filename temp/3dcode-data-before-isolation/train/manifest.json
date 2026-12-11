@@ -1,0 +1,7 @@
+{
+  "records": 1980,
+  "train_sha256": "528fe5626639820fba9b6f0c31f7affc4546df8eb43c1e979a8fb53a9abff36e",
+  "task_counts": {
+    "img2blender": 1980
+  }
+}

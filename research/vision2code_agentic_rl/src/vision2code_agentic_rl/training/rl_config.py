@@ -23,6 +23,7 @@ from vision2code_agentic_rl.rewards.dino import DinoServiceConfig
 from vision2code_agentic_rl.training.recipe import build_base_rl_config
 from vision2code_agentic_rl.training.rl_media import validate_media_snapshot
 from vision2code_agentic_rl.training.rl_reward_config import VisionRewardConfig
+from vision2code_agentic_rl.training.three_d_code_reward import ExternalRewardConfig
 
 DEFAULT_MODEL_PATH = Path("./models/Qwen3.5-27B")
 DEFAULT_V21_DATA_ROOT = Path("./data/rl/vision2code_v2.1")
@@ -41,6 +42,7 @@ class RLSettings(BaseModel, extra="forbid"):
     agent_runtime: Path = DEFAULT_AGENT_RUNTIME
     dino_model: Path = DEFAULT_DINOV2_MODEL
     reward_config: VisionRewardConfig = Field(default_factory=VisionRewardConfig)
+    external_reward: ExternalRewardConfig | None = None
     ffmpeg_bin: Path = DEFAULT_FFMPEG_BIN
     harness: Path = PROJECT_ROOT / "configs/harness/vision2code_harness_v1.yaml"
     runtime_reuse_manifest: Path | None = None
@@ -51,6 +53,7 @@ class RLSettings(BaseModel, extra="forbid"):
 
     # Default 160k context (20 x 8192 fixed attention partitions)
     context_tokens: int = Field(default=163840, ge=1024, le=204800)
+    max_turn_tokens: int = Field(default=16384, ge=1)
     # Default medium thinking (both 'none' and 'medium' supported)
     thinking: Literal["none", "medium"] = "medium"
     thinking_budget_tokens: int = Field(default=4096, ge=1)
@@ -77,13 +80,24 @@ class RLSettings(BaseModel, extra="forbid"):
     max_steps: int = Field(default=100, ge=1)
     max_epochs: int = Field(default=1, ge=1)
     learning_rate: float = Field(default=1e-6, gt=0)
+    learning_rate_warmup_steps: int | None = Field(default=None, ge=0)
     logprob_chunk_size: int = Field(default=1024, ge=64)
     seed: int = 20261115
     validation_period: int = Field(default=5, ge=1)
+    validation_temperature: float | None = Field(default=None, ge=0)
+    checkpoint_period: int | None = Field(default=None, ge=1)
+    checkpoints_to_keep: int | None = Field(default=None, ge=1)
+    reference_policy_kl_penalty: float | None = Field(default=None, ge=0)
+    learner_context_parallel_size: int | None = Field(default=None, ge=1)
+    rollout_gpu_memory_utilization: float | None = Field(default=None, gt=0, le=1)
+    optimizer_cpu_offload: bool | None = None
+    same_version_rollouts: bool = False
+    use_leave_one_out_baseline: bool | None = None
 
 
 def prepare_rl(settings: RLSettings, campaign: Path) -> dict[str, Any]:
     """Resolve a complete Vision2Code RL recipe with SC, 160k context, and v2.1 dataset audit."""
+
     # Ray and Gym workers may start in another working directory.
     def absolute_paths(value: Any) -> Any:
         if isinstance(value, Path):
@@ -148,7 +162,7 @@ def prepare_rl(settings: RLSettings, campaign: Path) -> dict[str, Any]:
             max_output_tokens=settings.context_tokens,
             thinking=thinking,
             context_budget_source=settings.context_budget_source,
-            max_turn_tokens=16384,
+            max_turn_tokens=settings.max_turn_tokens,
             context_tokenizer=settings.model,
             qwen_reasoning_effort=settings.thinking if thinking else None,
             thinking_budget_tokens=(
@@ -159,39 +173,46 @@ def prepare_rl(settings: RLSettings, campaign: Path) -> dict[str, Any]:
         )
     )
 
-    # Scale colocated GPU reward sidecars across up to dino_ranks_count GPUs (even=DINOv2-L, odd=DINOv3-L)
-    has_dinov3 = settings.reward_config.encoder != "dinov2_l"
-    has_depth = settings.reward_config.depth is not None
-    total_gpus = settings.num_nodes * settings.gpus_per_node
-    max_dino_ranks = min(settings.dino_ranks_count, total_gpus - (1 if has_depth else 0))
-    if has_dinov3:
-        max_dino_ranks = max(2, (max_dino_ranks // 2) * 2)
-    dino_ranks = tuple(range(max_dino_ranks))
-    dino = DinoServiceConfig(
-        run_dir=run,
-        dino_model=settings.dino_model,
-        dino_preprocessor=PROJECT_ROOT / "configs/rewards/dino_preprocessor_448.json",
-        dino_ranks=dino_ranks,
-        depth_ranks=(max_dino_ranks,) if has_depth else (),
-        depth=settings.reward_config.depth,
-        dino_memory_bytes=4 * 1024**3,
-        rank_models=(
-            {
-                r: (
-                    settings.dino_model
-                    if idx % 2 == 0
-                    else settings.reward_config.require_dinov3_model()
-                )
-                for idx, r in enumerate(dino_ranks)
-            }
-            if has_dinov3
-            else None
-        ),
-    )
-    from vision2code_agentic_rl.training.rl_reward import validate_reward_config
+    dino = None
+    if settings.external_reward is None:
+        # Scale colocated GPU reward sidecars across up to dino_ranks_count GPUs (even=DINOv2-L, odd=DINOv3-L)
+        has_dinov3 = settings.reward_config.encoder != "dinov2_l"
+        has_depth = settings.reward_config.depth is not None
+        total_gpus = settings.num_nodes * settings.gpus_per_node
+        max_dino_ranks = min(
+            settings.dino_ranks_count, total_gpus - (1 if has_depth else 0)
+        )
+        if has_dinov3:
+            max_dino_ranks = max(2, (max_dino_ranks // 2) * 2)
+        dino_ranks = tuple(range(max_dino_ranks))
+        dino = DinoServiceConfig(
+            run_dir=run,
+            dino_model=settings.dino_model,
+            dino_preprocessor=PROJECT_ROOT
+            / "configs/rewards/dino_preprocessor_448.json",
+            dino_ranks=dino_ranks,
+            depth_ranks=(max_dino_ranks,) if has_depth else (),
+            depth=settings.reward_config.depth,
+            dino_memory_bytes=4 * 1024**3,
+            rank_models=(
+                {
+                    r: (
+                        settings.dino_model
+                        if idx % 2 == 0
+                        else settings.reward_config.require_dinov3_model()
+                    )
+                    for idx, r in enumerate(dino_ranks)
+                }
+                if has_dinov3
+                else None
+            ),
+        )
+        from vision2code_agentic_rl.training.rl_reward import validate_reward_config
 
-    validate_reward_config(dino, settings.reward_config)
-    (configs / "dino_service.json").write_text(dino.model_dump_json(indent=2) + "\n")
+        validate_reward_config(dino, settings.reward_config)
+        (configs / "dino_service.json").write_text(
+            dino.model_dump_json(indent=2) + "\n"
+        )
     (configs / "harness.json").write_text(harness.model_dump_json(indent=2) + "\n")
 
     policy = config["policy"]
@@ -218,7 +239,31 @@ def prepare_rl(settings: RLSettings, campaign: Path) -> dict[str, Any]:
         lr=settings.learning_rate, min_lr=settings.learning_rate / 10
     )
 
+    learner = policy["megatron_cfg"]
+    if settings.learning_rate_warmup_steps is not None:
+        learner["scheduler"]["lr_warmup_iters"] = settings.learning_rate_warmup_steps
+        if settings.learning_rate_warmup_steps == 0:
+            learner["scheduler"]["lr_warmup_init"] = settings.learning_rate
+    if settings.learner_context_parallel_size is not None:
+        learner["context_parallel_size"] = settings.learner_context_parallel_size
+    if settings.optimizer_cpu_offload is not None:
+        learner["optimizer"].update(
+            optimizer_cpu_offload=settings.optimizer_cpu_offload,
+            optimizer_offload_fraction=float(settings.optimizer_cpu_offload),
+        )
+
     generation = policy["generation"]
+    generation["max_new_tokens"] = settings.max_turn_tokens
+    if settings.rollout_gpu_memory_utilization is not None:
+        generation["vllm_cfg"]["gpu_memory_utilization"] = (
+            settings.rollout_gpu_memory_utilization
+        )
+    if settings.validation_temperature is not None:
+        generation.update(
+            val_temperature=settings.validation_temperature,
+            val_top_p=1.0,
+            val_top_k=None,
+        )
     generation["vllm_cfg"]["max_model_len"] = settings.context_tokens
     generation["vllm_kwargs"]["max_num_seqs"] = settings.vllm_max_num_seqs
     generation["vllm_kwargs"]["mm_processor_cache_gb"] = 0
@@ -266,6 +311,16 @@ def prepare_rl(settings: RLSettings, campaign: Path) -> dict[str, Any]:
         max_inflight_prompts=inflight,
         max_buffered_rollouts=max(inflight, 2 * settings.prompts_per_step),
     )
+    if settings.same_version_rollouts:
+        config["async_rl"]["sampler"]["max_staleness_versions"] = 0
+        config["async_rl"]["max_inflight_prompts"] = settings.prompts_per_step
+    if settings.use_leave_one_out_baseline is not None:
+        config["grpo"]["use_leave_one_out_baseline"] = (
+            settings.use_leave_one_out_baseline
+        )
+        config["grpo"]["adv_estimator"]["use_leave_one_out_baseline"] = (
+            settings.use_leave_one_out_baseline
+        )
     if settings.enable_dynamic_sampling:
         config["grpo"].update(
             use_dynamic_sampling=True,
@@ -289,6 +344,10 @@ def prepare_rl(settings: RLSettings, campaign: Path) -> dict[str, Any]:
         truncated_importance_sampling_ratio=2.0,
         force_on_policy_ratio=False,
     )
+    if settings.reference_policy_kl_penalty is not None:
+        config["loss_fn"]["reference_policy_kl_penalty"] = (
+            settings.reference_policy_kl_penalty
+        )
     config["svg_training_algorithm"] = "grpo"
 
     sampling_overrides: dict[str, Any] = {}
@@ -322,6 +381,10 @@ def prepare_rl(settings: RLSettings, campaign: Path) -> dict[str, Any]:
             metric_name=None,
             save_period=settings.validation_period,
         )
+    if settings.checkpoint_period is not None:
+        config["checkpointing"]["save_period"] = settings.checkpoint_period
+    if settings.checkpoints_to_keep is not None:
+        config["checkpointing"]["ft_keep_latest_k"] = settings.checkpoints_to_keep
     config["logger"]["log_dir"] = str(run / "logs")
 
     gym = config["env"]["nemo_gym"]
@@ -348,7 +411,13 @@ def prepare_rl(settings: RLSettings, campaign: Path) -> dict[str, Any]:
         concurrency=settings.gym_concurrency,
         use_capture_ledger=settings.score_centering,
         harness=harness.model_dump(mode="json"),
-        dino_reward=dino.model_dump(mode="json"),
+        dino_reward=dino.model_dump(mode="json") if dino is not None else None,
+        external_reward=(
+            settings.external_reward.model_dump(mode="json")
+            if settings.external_reward is not None
+            else None
+        ),
+        reward_run_id=campaign.name if settings.external_reward is not None else None,
         reward_config=settings.reward_config.model_dump(mode="json"),
         system_prompt_path=str(PROJECT_ROOT / "configs/harness/system_prompt.j2"),
         task_prompts_path=str(PROJECT_ROOT / "configs/harness/task_prompts.yaml"),
@@ -372,22 +441,21 @@ def prepare_rl(settings: RLSettings, campaign: Path) -> dict[str, Any]:
         else "threejs/blender: (DINOv2-L + DINOv3-L + relative-depth agreement)/3; other tasks: (DINOv2-L + DINOv3-L)/2"
     )
     config["vision2code_rl"] = settings.model_dump(mode="json")
+    if settings.external_reward is not None:
+        reward_description = "Remote 3DCodeData reward on the submitted Blender scene"
+    else:
+        reward_description = {
+            "dinov2_l": "DINOv2-L",
+            "dinov3_l": "DINOv3-L",
+            "mixed_50_50": "0.5 DINOv2-L + 0.5 DINOv3-L",
+            "mixed_depth_3d": depth_desc,
+        }[settings.reward_config.encoder] + " full 448x448 CLS cosine"
     config["vision2code_rl"].update(
         records=manifest["records"],
         data_sha256=train_sha,
         mtp_available=mtp,
         harness_version="vision2code_harness_v1",
-        reward=(
-            "valid explicit finish + full render: "
-            + {
-                "dinov2_l": "DINOv2-L",
-                "dinov3_l": "DINOv3-L",
-                "mixed_50_50": "0.5 DINOv2-L + 0.5 DINOv3-L",
-                "mixed_depth_3d": depth_desc,
-            }[settings.reward_config.encoder]
-            + " full 448x448 CLS cosine; otherwise 0"
-        ),
-        video_reward="mean over all matching timestamp frames; FPS 2",
+        reward=f"valid explicit finish + full render: {reward_description}; otherwise 0",
         validation=dict(
             records=evaluation_manifest["records"],
             task_counts=evaluation_manifest.get("task_counts", {}),
@@ -396,6 +464,10 @@ def prepare_rl(settings: RLSettings, campaign: Path) -> dict[str, Any]:
             schedule="before training, every configured optimizer period, and end; fixed one rollout/sample",
         ),
     )
+    if settings.external_reward is None:
+        config["vision2code_rl"]["video_reward"] = (
+            "mean over all matching timestamp frames; FPS 2"
+        )
     if settings.input_media_root is not None:
         config["vision2code_rl"]["input_media_manifest_sha256"] = (
             validate_media_snapshot(
@@ -441,9 +513,7 @@ def freeze_source(campaign: Path) -> dict[str, Any]:
     deps = target / "3rdparty"
     deps.mkdir(parents=True)
     for name in ["Gym-workspace", "Megatron-Bridge-workspace", "Automodel-workspace"]:
-        (deps / name).symlink_to(
-            dependency_root() / name, target_is_directory=True
-        )
+        (deps / name).symlink_to(dependency_root() / name, target_is_directory=True)
     frozen = target / "research/vision2code_agentic_rl"
 
     def bind(value: Any) -> Any:
@@ -498,7 +568,10 @@ def load_rl_settings(
     """Load RLSettings YAML/JSON and merge optional reward/model override files."""
     merged: dict[str, Any] = yaml.safe_load(settings_path.read_text()) or {}
     # A site can bind the same runtime for preparation, Gym and the learner once.
-    for key, env in (("runtime", "V2C_LEARNER_RUNTIME"), ("agent_runtime", "V2C_AGENT_RUNTIME")):
+    for key, env in (
+        ("runtime", "V2C_LEARNER_RUNTIME"),
+        ("agent_runtime", "V2C_AGENT_RUNTIME"),
+    ):
         if os.environ.get(env):
             merged[key] = os.environ[env]
     for extra_path in overrides or []:
@@ -541,7 +614,11 @@ def main() -> None:
                 "context": result["policy"]["max_total_sequence_length"],
                 "score_centering": result["loss_fn"]["score_centering"],
                 "thinking": result["vision2code_rl"]["thinking"],
-                "encoder": result["vision2code_rl"]["reward_config"]["encoder"],
+                "encoder": (
+                    "external"
+                    if settings.external_reward is not None
+                    else result["vision2code_rl"]["reward_config"]["encoder"]
+                ),
                 "records": result["vision2code_rl"]["records"],
             }
         ),

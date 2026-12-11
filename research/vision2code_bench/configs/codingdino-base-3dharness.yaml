@@ -1,0 +1,21 @@
+# CodingDINO-Base = unmodified Qwen3.8-27B weights + interactive Harness v1.
+# This uses the current repository's documented medium/160k evaluation profile.
+# The paper does not fully specify the original Base row's sampling/runtime state;
+# preserve this configuration and report deviations when comparing its scores.
+data_source: ~/3DHarnessBench/data/benchmark
+model_source: ~/models/Qwen3.8-27B
+expected_samples: 100
+served_model_name: CodingDINO-Base
+harness_overrides:
+  context_tokens: 163840
+  max_output_tokens: 163840
+  max_turn_tokens: 16384
+  max_model_calls: 100
+  max_tool_calls: 100
+  max_renders: 6
+  temperature: 0.6
+  top_p: 0.95
+  thinking: true
+  qwen_reasoning_effort: medium
+  thinking_budget_tokens: 4096
+  context_budget_source: vllm

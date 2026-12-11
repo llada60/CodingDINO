@@ -1,0 +1,982 @@
+{
+  "grpo": {
+    "num_prompts_per_step": 4,
+    "num_generations_per_prompt": 4,
+    "max_rollout_turns": 1,
+    "max_num_epochs": 1,
+    "max_num_steps": 495,
+    "normalize_rewards": true,
+    "use_leave_one_out_baseline": false,
+    "val_period": 20,
+    "val_start_at": -1,
+    "val_at_start": true,
+    "val_at_end": true,
+    "overlong_filtering": false,
+    "advantage_clip_low": null,
+    "advantage_clip_high": null,
+    "max_val_samples": 20,
+    "val_num_generations_per_prompt": 1,
+    "stop_at_validation_metric": null,
+    "stop_at_validation_threshold": null,
+    "val_batch_size": 20,
+    "seed": 42,
+    "use_dynamic_sampling": false,
+    "dynamic_sampling_max_gen_batches": 10,
+    "batch_multiplier": 1,
+    "reward_shaping": {
+      "enabled": false,
+      "overlong_buffer_length": 128,
+      "overlong_buffer_penalty": 1,
+      "max_response_length": 32768,
+      "stop_properly_penalty_coef": null
+    },
+    "adv_estimator": {
+      "name": "grpo_full_group_std",
+      "normalize_rewards": true,
+      "use_leave_one_out_baseline": false,
+      "minus_baseline": true,
+      "proximal_teacher_alpha": 1.0,
+      "subtract_global_baseline": false
+    },
+    "reward_scaling": {
+      "enabled": false,
+      "source_min": 0.0,
+      "source_max": 1.0,
+      "target_min": 0.0,
+      "target_max": 1.0
+    },
+    "seq_logprob_error_threshold": null,
+    "invalid_tool_call_advantage": null,
+    "malformed_thinking_advantage": null,
+    "async_grpo": null
+  },
+  "reward_penalties": {
+    "penalize_duplicated_reasoning": false,
+    "penalize_empty_final_answer": false,
+    "penalize_unwanted_tokens": false,
+    "penalize_malformed_think_tag": false,
+    "token_ids": null
+  },
+  "loss_fn": {
+    "reference_policy_kl_penalty": 0.01,
+    "reference_policy_kl_type": "k3",
+    "kl_input_clamp_value": 20.0,
+    "kl_output_clamp_value": 10.0,
+    "ratio_clip_min": 0.2,
+    "ratio_clip_max": 0.2,
+    "ratio_clip_c": 3.0,
+    "use_on_policy_kl_approximation": false,
+    "use_importance_sampling_correction": true,
+    "truncated_importance_sampling_type": "tis",
+    "truncated_importance_sampling_ratio": 2.0,
+    "truncated_importance_sampling_ratio_min": 0.5,
+    "sequence_level_importance_ratios": false,
+    "token_level_loss": true,
+    "force_on_policy_ratio": false,
+    "seq_logprob_error_in_loss": false,
+    "use_kl_in_reward": false,
+    "use_cispo": false,
+    "disable_ppo_ratio": false,
+    "positive_example_nll_weight": 0.0,
+    "metrics_level": "full",
+    "enable_torch_compile": false,
+    "score_centering": true
+  },
+  "checkpointing": {
+    "enabled": true,
+    "checkpoint_dir": "/home/ubuntu/CodingDINO/outputs/3DCodeData-GRPO/checkpoints",
+    "metric_name": null,
+    "higher_is_better": true,
+    "keep_top_k": 0,
+    "ft_keep_latest_k": 5,
+    "save_period": 80,
+    "checkpoint_must_save_by": null,
+    "load_replay_buffer": true,
+    "save_optimizer": true,
+    "save_data_plane": true
+  },
+  "policy": {
+    "model_name": "/home/ubuntu/models/Qwen3.8-27B",
+    "tokenizer": {
+      "name": "/home/ubuntu/models/Qwen3.8-27B",
+      "chat_template_kwargs": null,
+      "tokenizer_kwargs": null,
+      "use_fastokens": false
+    },
+    "hf_config_overrides": {},
+    "train_global_batch_size": 16,
+    "train_micro_batch_size": 1,
+    "generation_batch_size": 32,
+    "logprob_batch_size": 1,
+    "max_total_sequence_length": 163840,
+    "precision": "bfloat16",
+    "logprob_chunk_size": 1024,
+    "offload_optimizer_for_logprob": false,
+    "worker_extension_cls_fqn": "vision2code_agentic_rl.training.worker.LearnerWorker",
+    "automodel_cfg": {
+      "enabled": false,
+      "checkpoint": {
+        "model_save_format": "safetensors",
+        "save_consolidated": "false",
+        "single_rank_consolidation": false,
+        "consolidation_timeout_minutes": 30
+      },
+      "cpu_offload": false,
+      "sequence_parallel": false,
+      "activation_checkpointing": false,
+      "tensor_parallel_size": 1,
+      "context_parallel_size": 1,
+      "custom_parallel_plan": null,
+      "automodel_kwargs": {},
+      "lora_cfg": {
+        "enabled": false,
+        "target_modules": [],
+        "exclude_modules": [],
+        "match_all_linear": true,
+        "dim": 8,
+        "alpha": 32,
+        "dropout": 0.0,
+        "dropout_position": "post",
+        "lora_A_init": "xavier",
+        "use_triton": true,
+        "restore_from": null
+      }
+    },
+    "megatron_cfg": {
+      "enabled": true,
+      "model_overrides": {
+        "fp32_residual_connection": true,
+        "flash_attention_version": 2,
+        "cp_comm_type": "all_gather",
+        "vision_dp_when_cp": true
+      },
+      "checkpoint": {
+        "async_save": true,
+        "ckpt_assume_constant_structure": true
+      },
+      "use_fused_linear_logprobs": false,
+      "fused_linear_logprobs_chunk_size": 256,
+      "force_reconvert_from_hf": false,
+      "empty_unused_memory_level": 1,
+      "activation_checkpointing": true,
+      "cuda_graph_impl": "none",
+      "cuda_graph_modules": [],
+      "cuda_graph_warmup_steps": 3,
+      "fine_grained_activation_offloading": false,
+      "offload_modules": null,
+      "recompute_granularity": "full",
+      "recompute_modules": null,
+      "tensor_model_parallel_size": 4,
+      "expert_tensor_parallel_size": 1,
+      "expert_model_parallel_size": 1,
+      "pipeline_model_parallel_size": 1,
+      "num_layers_in_first_pipeline_stage": null,
+      "num_layers_in_last_pipeline_stage": null,
+      "context_parallel_size": 1,
+      "pipeline_dtype": "float32",
+      "sequence_parallel": true,
+      "freeze_moe_router": true,
+      "moe_router_dtype": "fp64",
+      "moe_router_load_balancing_type": "none",
+      "moe_router_bias_update_rate": 0.0,
+      "moe_permute_fusion": true,
+      "apply_rope_fusion": false,
+      "bias_activation_fusion": true,
+      "defer_fp32_logits": true,
+      "fp32_lm_head": false,
+      "moe_per_layer_logging": false,
+      "moe_enable_deepep": false,
+      "moe_token_dispatcher_type": "alltoall",
+      "moe_hybridep_prepad_packed_inputs": false,
+      "moe_shared_expert_overlap": false,
+      "use_gloo_process_groups": false,
+      "mtp_num_layers": 0,
+      "mtp_loss_scaling_factor": 0.0,
+      "mtp_use_repeated_layer": false,
+      "mtp_detach_heads": false,
+      "gradient_accumulation_fusion": false,
+      "use_fused_weighted_squared_relu": false,
+      "peft": {
+        "enabled": false,
+        "target_modules": [],
+        "exclude_modules": [],
+        "dim": 8,
+        "alpha": 32,
+        "dropout": 0.0,
+        "dropout_position": "post",
+        "lora_A_init_method": "xavier",
+        "lora_B_init_method": "zero",
+        "a2a_experimental": false,
+        "lora_dtype": "None",
+        "restore_from": null
+      },
+      "optimizer": {
+        "optimizer": "adam",
+        "lr": 1e-06,
+        "min_lr": 1e-07,
+        "weight_decay": 0.01,
+        "bf16": true,
+        "fp16": false,
+        "params_dtype": "float32",
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "adam_eps": 1e-08,
+        "sgd_momentum": 0.9,
+        "use_distributed_optimizer": true,
+        "use_precision_aware_optimizer": true,
+        "clip_grad": 1.0,
+        "optimizer_cpu_offload": true,
+        "optimizer_offload_fraction": 1.0,
+        "overlap_cpu_optimizer_d2h_h2d": false
+      },
+      "scheduler": {
+        "start_weight_decay": 0.01,
+        "end_weight_decay": 0.01,
+        "weight_decay_incr_style": "constant",
+        "lr_decay_style": "constant",
+        "lr_decay_iters": 1000,
+        "lr_warmup_iters": 0,
+        "lr_warmup_init": 1e-06
+      },
+      "distributed_data_parallel_config": {
+        "grad_reduce_in_fp32": false,
+        "overlap_grad_reduce": true,
+        "overlap_param_gather": true,
+        "use_custom_fsdp": false,
+        "data_parallel_sharding_strategy": "optim_grads_params"
+      },
+      "fp8_cfg": {
+        "enabled": false,
+        "fp8": "e4m3",
+        "fp8_recipe": "blockwise",
+        "fp8_param": false
+      },
+      "fp4_cfg": {
+        "enabled": false,
+        "fp4": "e2m1",
+        "fp4_recipe": "nvfp4",
+        "fp4_param": false
+      },
+      "first_last_layers_bf16": false,
+      "num_layers_at_start_in_bf16": 1,
+      "num_layers_at_end_in_bf16": 1,
+      "env_vars": {
+        "CUDA_DEVICE_MAX_CONNECTIONS": "1",
+        "PYTORCH_ALLOC_CONF": "expandable_segments:True",
+        "SVG_LOGPROB_ALIGNMENT": "bf16_v1",
+        "NVTE_FLASH_ATTN": "1",
+        "NVTE_FUSED_ATTN": "0",
+        "NVTE_UNFUSED_ATTN": "0",
+        "NVTE_FLASH_ATTN_V2": "1",
+        "NVTE_FLASH_ATTN_V3": "0",
+        "NVTE_FLASH_ATTN_V4": "0"
+      },
+      "skip_getting_attention_mask_from_dataset": true,
+      "attention_backend": "flash",
+      "vision_recompute_granularity": "full",
+      "vision_recompute_method": "uniform",
+      "vision_recompute_num_layers": 3
+    },
+    "draft": {
+      "speculator_type": "eagle3",
+      "enabled": false,
+      "model_name": null,
+      "loss_weight": 0.1,
+      "num_layers": null,
+      "aux_layer_indices": null,
+      "token_chunk_size": 4096,
+      "optimizer": null
+    },
+    "dynamic_batching": {
+      "enabled": false,
+      "train_mb_tokens": 32768,
+      "logprob_mb_tokens": 32768,
+      "sequence_length_round": 64
+    },
+    "sequence_packing": {
+      "enabled": true,
+      "train_mb_tokens": 163840,
+      "logprob_mb_tokens": 163840,
+      "algorithm": "modified_first_fit_decreasing",
+      "microbatch_order": "packer",
+      "sequence_length_round": 64,
+      "max_sequences_per_bin": 1,
+      "fuse_loss": true
+    },
+    "make_sequence_length_divisible_by": 32,
+    "max_grad_norm": 1.0,
+    "optimizer": {
+      "name": "torch.optim.AdamW",
+      "kwargs": {
+        "lr": 5e-06,
+        "weight_decay": 0.01,
+        "betas": [
+          0.9,
+          0.999
+        ],
+        "eps": 1e-08
+      }
+    },
+    "scheduler": [
+      {
+        "name": "torch.optim.lr_scheduler.LinearLR",
+        "kwargs": {
+          "start_factor": 0.1,
+          "end_factor": 1.0,
+          "total_iters": 50
+        }
+      },
+      {
+        "name": "torch.optim.lr_scheduler.ConstantLR",
+        "kwargs": {
+          "factor": 1.0,
+          "total_iters": 10000000000
+        }
+      },
+      {
+        "milestones": [
+          50
+        ]
+      }
+    ],
+    "generation": {
+      "port_range_low": 3000,
+      "port_range_high": 4999,
+      "backend": "vllm",
+      "max_new_tokens": 16384,
+      "temperature": 1.0,
+      "top_p": 1.0,
+      "top_k": null,
+      "val_temperature": 0.0,
+      "val_top_p": 1.0,
+      "val_top_k": null,
+      "stop_token_ids": null,
+      "stop_strings": null,
+      "refit_transport": null,
+      "worker_extension_cls_fqn": null,
+      "real_quant_export_cpu_offload": true,
+      "refit_cfg": {
+        "nixl": {
+          "update_weights_bucket_memory_ratio": 0.05,
+          "device": "cuda",
+          "backend_name": "UCX",
+          "backend_init_params": null,
+          "release_after_refit": false,
+          "shard_expert_weights": false
+        }
+      },
+      "mcore_generation_config": {
+        "max_model_len": 65536,
+        "cuda_graph_impl": "local",
+        "cuda_graph_sizing_distribution": "hybrid",
+        "cuda_graph_max_tokens": 512,
+        "inference_cuda_graph_scope": "block",
+        "buffer_size_gb": 10,
+        "num_cuda_graphs": 4,
+        "block_size_tokens": 256,
+        "use_cuda_graphs_for_non_decode_steps": true,
+        "enable_chunked_prefill": true,
+        "enable_prefix_caching": false,
+        "prefix_caching_mamba_gb": null,
+        "prefix_caching_eviction_policy": "lru",
+        "prefix_caching_coordinator_policy": "longest_prefix",
+        "prefix_cache_ttl_seconds": 300.0,
+        "prefix_caching_routing_alpha": 1.0,
+        "max_tokens": 8192,
+        "kv_cache_management_mode": "persist",
+        "async_sched_mode": "async",
+        "materialize_only_last_token_logits": true,
+        "num_speculative_tokens": 0,
+        "refit_backend": null,
+        "refit_execution_batch_bytes": null,
+        "logprobs_mode": "processed_logprobs",
+        "offload_policy_before_refit": false,
+        "parsers": [],
+        "expose_http_server": false,
+        "http_server_num_replicas": 8
+      },
+      "vllm_cfg": {
+        "async_engine": true,
+        "env_vars": {
+          "VLLM_ALLREDUCE_USE_SYMM_MEM": "0",
+          "VLLM_FLASHINFER_ALLREDUCE_BACKEND": "trtllm"
+        },
+        "precision": "bfloat16",
+        "kv_cache_dtype": "auto",
+        "logprobs_mode": "processed_logprobs",
+        "fp32_lm_head": false,
+        "refit_with_reload_api": false,
+        "tensor_parallel_size": 4,
+        "pipeline_parallel_size": 1,
+        "expert_parallel_size": 1,
+        "gpu_memory_utilization": 0.4,
+        "max_model_len": 163840,
+        "enforce_eager": false,
+        "use_tqdm": true,
+        "use_deep_gemm": false,
+        "num_last_layers_in_bf16": 0,
+        "num_first_layers_in_bf16": 0,
+        "enable_vllm_metrics_logger": true,
+        "vllm_metrics_logger_interval": 0.5,
+        "http_refit_api_key_env_var": null,
+        "reset_encoder_cache_after_weight_update": true,
+        "http_refit_server_port": null,
+        "zmq_refit_server_port": null,
+        "expose_http_server": true,
+        "skip_tokenizer_init": false,
+        "http_server_serving_chat_kwargs": {
+          "tool_parser": "qwen3_coder",
+          "enable_auto_tools": true,
+          "default_chat_template_kwargs": {
+            "enable_thinking": true,
+            "preserve_thinking": true,
+            "reasoning_effort": "medium"
+          },
+          "reasoning_parser": "qwen3"
+        },
+        "enable_prefix_caching": true,
+        "flat_logprobs": true
+      },
+      "vllm_kwargs": {
+        "max_num_seqs": 16,
+        "mm_processor_cache_gb": 0,
+        "limit_mm_per_prompt": {
+          "image": 2048
+        },
+        "skip_mm_profiling": true,
+        "gdn_prefill_backend": "triton",
+        "max_num_batched_tokens": 8192,
+        "reasoning_parser": "qwen3",
+        "speculative_config": {
+          "method": "mtp",
+          "num_speculative_tokens": 3,
+          "rejection_sample_method": "standard"
+        },
+        "mamba_cache_mode": "align",
+        "worker_cls": "vision2code_agentic_rl.inference.precision_worker.PrecisionWorker",
+        "block_size": 1600,
+        "mamba_ssm_cache_dtype": "float32",
+        "compilation_config": {
+          "pass_config": {
+            "fuse_allreduce_rms": false
+          }
+        },
+        "attention_config": {
+          "flash_attn_version": 4,
+          "flash_attn_max_num_splits_for_cuda_graph": 16
+        },
+        "hf_overrides": {
+          "head_dtype": "bfloat16"
+        },
+        "async_scheduling": true
+      },
+      "colocated": {
+        "enabled": true,
+        "resources": {
+          "num_nodes": 1,
+          "gpus_per_node": 4
+        }
+      },
+      "top_logprobs": 32
+    },
+    "is_vlm": true,
+    "reference_model_name": "/home/ubuntu/models/Qwen3.8-27B"
+  },
+  "logger": {
+    "log_dir": "/home/ubuntu/CodingDINO/outputs/3DCodeData-GRPO/run/logs",
+    "num_val_samples_to_print": 0,
+    "wandb_enabled": false,
+    "tensorboard_enabled": true,
+    "mlflow_enabled": false,
+    "swanlab_enabled": false,
+    "monitor_gpus": false,
+    "wandb": {
+      "project": "nemo-rl",
+      "name": "grpo-qwen3.8-27b-2n8g-megatron-tp4pp2cp2",
+      "log_nemo_gym_full_result_tables": false
+    },
+    "swanlab": {
+      "project": "grpo-dev",
+      "name": "grpo-dev-logger"
+    },
+    "tensorboard": {
+      "metric_name_map": {
+        "train/vision2code_agent/reward/mean": "train/reward",
+        "train/vision2code_agent/dino/mean": "train/dino",
+        "train/advantages/mean": "train/advantage_mean",
+        "train/policy_kl_error": "train/kl_behavior",
+        "train/score_centering_head_mass": "train/score_centering_head_mass",
+        "val/vision2code_agent/dino/mean": "val/dino",
+        "val/vision2code_agent/reward/mean": "val/reward",
+        "train/raw_lp_quarantined_rows": "train/logprob_anomaly_count",
+        "train/raw_lp_quarantined_fraction": "train/logprob_anomaly_fraction"
+      },
+      "log_hyperparameters": false,
+      "metric_denominators": {}
+    },
+    "mlflow": {
+      "experiment_name": "grpo-dev",
+      "run_name": "grpo-dev-logger",
+      "tracking_uri": "http://localhost:5000"
+    },
+    "gpu_monitoring": {
+      "collection_interval": 10,
+      "flush_interval": 10
+    }
+  },
+  "cluster": {
+    "gpus_per_node": 4,
+    "num_nodes": 1,
+    "master_port_range_low": 1400,
+    "master_port_range_high": 1999,
+    "segment_size": null
+  },
+  "data_plane": {
+    "enabled": true,
+    "impl": "transfer_queue",
+    "backend": "simple",
+    "claim_meta_poll_interval_s": 0.5,
+    "simple": {
+      "storage_capacity": 1000000,
+      "num_storage_units": 16
+    },
+    "mooncake_cpu": {
+      "global_segment_size": 68719476736,
+      "local_buffer_size": 4294967296,
+      "reuse_registered_buffers": true,
+      "staging_buffer_size": 268435456,
+      "use_gdr": false,
+      "gdr_staging_buffer_mb": 1024
+    },
+    "observability": {
+      "enabled": true,
+      "verify_tensor_hash": false
+    }
+  },
+  "on_policy_distillation": null,
+  "data": {
+    "max_input_seq_length": null,
+    "shuffle": true,
+    "num_workers": 0,
+    "use_multiple_dataloader": false,
+    "train": {
+      "data_path": "/home/ubuntu/CodingDINO/data/3DCodeData/train/train.jsonl"
+    },
+    "validation": {
+      "data_path": "/home/ubuntu/CodingDINO/data/3DCodeData/validation/validation.jsonl"
+    },
+    "default": {
+      "dataset_name": "NemoGymDataset",
+      "env_name": "nemo_gym",
+      "processor": "nemo_gym_data_processor",
+      "prompt_file": null,
+      "system_prompt_file": null
+    }
+  },
+  "env": {
+    "should_use_nemo_gym": true,
+    "should_log_nemo_gym_responses": true,
+    "should_mask_flagged_samples": true,
+    "nemo_gym": {
+      "skip_venv_if_present": true,
+      "port_range_low": 18000,
+      "port_range_high": 18999,
+      "policy_model": {
+        "responses_api_models": {
+          "vllm_model": {
+            "uses_reasoning_parser": true,
+            "chat_template_kwargs": {
+              "enable_thinking": true,
+              "preserve_thinking": true,
+              "reasoning_effort": "medium"
+            },
+            "return_token_id_information": true,
+            "request_prompt_and_generation_token_ids": true,
+            "supply_prefix_token_ids": true,
+            "entrypoint": "gym_model.py",
+            "adaptive_routing": {
+              "mode": "balanced_session",
+              "ewma_alpha": 0.25,
+              "initial_seconds_per_token": 0.01,
+              "minimum_observed_tokens": 128,
+              "probe_every_requests": 64
+            },
+            "model": "/home/ubuntu/models/Qwen3.8-27B",
+            "sampling_overrides": {
+              "thinking_token_budget": 4096,
+              "top_logprobs": 32
+            }
+          }
+        }
+      },
+      "token_id_capture": {
+        "enabled": true,
+        "all_agents": true,
+        "rebuild_response": false,
+        "lineage_store": "nemo_gym.token_id_capture.lineage:FileLineageStore"
+      },
+      "shards": [
+        {
+          "name": "vision2code",
+          "replicas": 1,
+          "actor_cpus": 2,
+          "config_paths": [
+            "responses_api_models/vllm_model/configs/vllm_model_for_training.yaml",
+            "/home/ubuntu/CodingDINO/outputs/3DCodeData-GRPO/configs/gym.yaml"
+          ]
+        }
+      ],
+      "placement_strategy": "STRICT_SPREAD",
+      "trajectory_retention": {
+        "workspace_root": "/home/ubuntu/CodingDINO/outputs/3DCodeData-GRPO/run/rollouts",
+        "enabled": true,
+        "delete_consumed_training": true,
+        "archive_evaluation": true,
+        "workers": 2,
+        "gzip_level": 1
+      },
+      "vision2code_agent": {
+        "responses_api_agents": {
+          "swe_agents": {
+            "entrypoint": "vision2code_v1_app.py",
+            "agent_cls": "Vision2CodeV1Agent",
+            "model_server": {
+              "type": "responses_api_models",
+              "name": "policy_model"
+            },
+            "model": "/home/ubuntu/models/Qwen3.8-27B",
+            "workspace_base": "/home/ubuntu/CodingDINO/outputs/3DCodeData-GRPO/run/rollouts",
+            "concurrency": 32,
+            "use_capture_ledger": true,
+            "harness": {
+              "harness_version": "vision2code_harness_v1",
+              "agent": "codex",
+              "max_model_calls": 100,
+              "max_tool_calls": 100,
+              "max_renders": 6,
+              "max_output_tokens": 163840,
+              "max_turn_tokens": 16384,
+              "context_tokens": 163840,
+              "wall_seconds": null,
+              "context_tokenizer": "/home/ubuntu/models/Qwen3.8-27B",
+              "temperature": 1.0,
+              "top_p": null,
+              "thinking": true,
+              "model_family": "qwen",
+              "qwen_reasoning_effort": "medium",
+              "deepseek_reasoning_effort": 25,
+              "thinking_budget_tokens": 4096,
+              "context_budget_source": "local_bound",
+              "max_unsubmitted_prose_corrections": 0,
+              "first_render_warning_context_tokens": 65536,
+              "video_frames": 8,
+              "video_fps": 2.0,
+              "video_max_frames": 128,
+              "video_max_side": 512,
+              "video_input_max_edge": 768,
+              "video_initial_attachment": "scoring_frames",
+              "video_frame_labels": true,
+              "video_instruction_delivery": "read_only",
+              "video_detailed_comparison": true,
+              "shell_base": "/home/ubuntu/CodingDINO/runtime/sandboxes/shell",
+              "runtime_profiles": {
+                "html": {
+                  "task_types": [
+                    "html"
+                  ],
+                  "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+                  "memory_bytes": 3221225472,
+                  "cpu_seconds": 240
+                },
+                "video_html": {
+                  "task_types": [
+                    "html"
+                  ],
+                  "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+                  "memory_bytes": 3221225472,
+                  "cpu_seconds": 240,
+                  "temporal": {
+                    "max_frames_per_render": 128,
+                    "independent_frames": true,
+                    "software_canvas": true,
+                    "validate_webgl_uniforms": true
+                  }
+                },
+                "svg": {
+                  "task_types": [
+                    "svg"
+                  ],
+                  "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+                  "memory_bytes": 3221225472,
+                  "cpu_seconds": 240
+                },
+                "video_svg": {
+                  "task_types": [
+                    "svg"
+                  ],
+                  "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+                  "memory_bytes": 3221225472,
+                  "cpu_seconds": 240,
+                  "temporal": {
+                    "max_frames_per_render": 128,
+                    "independent_frames": true,
+                    "software_canvas": true
+                  }
+                },
+                "threejs": {
+                  "task_types": [
+                    "threejs"
+                  ],
+                  "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+                  "memory_bytes": 3221225472,
+                  "cpu_seconds": 240
+                },
+                "video_threejs": {
+                  "task_types": [
+                    "threejs"
+                  ],
+                  "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+                  "memory_bytes": 3221225472,
+                  "cpu_seconds": 240,
+                  "temporal": {
+                    "max_frames_per_render": 128,
+                    "independent_frames": true,
+                    "software_canvas": true,
+                    "validate_webgl_uniforms": true
+                  }
+                },
+                "blender": {
+                  "config": {
+                    "build_hash": "a3db93c5b259",
+                    "cpu_seconds": 240,
+                    "jail": "/home/ubuntu/CodingDINO/runtime/sandboxes/blender5",
+                    "memory_mb": 8192,
+                    "min_faces": 1,
+                    "require_checks": false,
+                    "resolution": 512,
+                    "samples": 8,
+                    "threads": 2,
+                    "timeout_seconds": 300,
+                    "version": "5.0.1",
+                    "workers": 4,
+                    "auxiliary_views": false,
+                    "background": "white"
+                  },
+                  "contract": "blender_5_0_1",
+                  "task_types": [
+                    "blender"
+                  ]
+                },
+                "pythoncode": {
+                  "task_types": [
+                    "chart"
+                  ],
+                  "dialect": "python",
+                  "base": "/home/ubuntu/CodingDINO/runtime/sandboxes/pythoncode",
+                  "render_base": "/home/ubuntu/CodingDINO/runtime/sandboxes/web_svg_threejs",
+                  "memory_bytes": 2147483648,
+                  "options": {
+                    "seed": 42,
+                    "dpi": 150
+                  }
+                }
+              },
+              "task_profiles": {
+                "html": "html",
+                "video_html": "video_html",
+                "svg": "svg",
+                "video_svg": "video_svg",
+                "threejs": "threejs",
+                "video_threejs": "video_threejs",
+                "blender": "blender",
+                "video_blender": "blender",
+                "chart": "pythoncode",
+                "video_chart": "pythoncode"
+              },
+              "threejs_asset": "/home/ubuntu/CodingDINO/runtime/assets/three.module.js",
+              "use_geometry_helpers": true,
+              "candidate_visual_review": false,
+              "efficiency": {
+                "enabled": true,
+                "history_rounds": 6,
+                "visual_rounds": 1,
+                "source_snapshot_chars": 65536,
+                "draft_after_calls": 8,
+                "truncation_retry_tokens": 8192,
+                "readonly_streak": 4,
+                "completion_warning_calls": 4,
+                "completion_warning_output_tokens": 8192,
+                "submission_reserve_tokens": 2048,
+                "submission_trigger_context_tokens": 6144,
+                "externalize_trace_images": true,
+                "render_comparison": true,
+                "compact_tool_feedback": true,
+                "feedback_diagnostic_limit": 5
+              },
+              "closeout_context_tokens": null,
+              "closeout_feedback_tokens": 16384,
+              "closeout_max_turn_tokens": 16384
+            },
+            "dino_reward": null,
+            "external_reward": {
+              "server_url": "http://127.0.0.1:8720/",
+              "request_timeout": 3600.0,
+              "chamfer_normalization": "rms_radius",
+              "chamfer_temperature": 1.0,
+              "metric_weights": {
+                "executability": 0.0,
+                "chamfer": 0.3,
+                "dinov3": 0.2,
+                "uni3d": 0.3,
+                "uni3d_image": 0.2
+              }
+            },
+            "reward_run_id": "3DCodeData-GRPO",
+            "reward_config": {
+              "encoder": "dinov2_l",
+              "dinov3_model": null,
+              "depth": null,
+              "depth_scope": "3d_only"
+            },
+            "system_prompt_path": "/home/ubuntu/CodingDINO/research/vision2code_agentic_rl/configs/harness/system_prompt.j2",
+            "task_prompts_path": "/home/ubuntu/CodingDINO/research/vision2code_agentic_rl/configs/harness/task_prompts.yaml",
+            "input_media_root": null
+          }
+        }
+      }
+    }
+  },
+  "svg_async_single_controller": true,
+  "async_rl": {
+    "sampler": {
+      "name": "ready_first",
+      "max_staleness_versions": 0
+    },
+    "recompute_kv_cache_after_weight_updates": true,
+    "min_groups_for_streaming_train": 4,
+    "max_inflight_prompts": 4,
+    "max_buffered_rollouts": 8,
+    "diagnostics": false,
+    "log_full_train_data": false,
+    "num_advantage_workers": 0,
+    "rollout_failure": {
+      "max_infra_attempts_per_prompt": 1,
+      "max_data_attempts_per_prompt": 1,
+      "max_skipped_prompts": 0,
+      "max_consecutive_dropped_prompts": 0,
+      "min_step_batch_fraction": 1.0,
+      "on_dropped_prompt": "shrink",
+      "nemo_gym": {
+        "max_row_attempts": 1,
+        "rollout_timeout_s": null
+      }
+    },
+    "stall_watchdog": {
+      "interval_s": 30,
+      "stall_timeout_s": 3600,
+      "stall_action": "warn",
+      "gym_subprocess_check": true
+    },
+    "colocated_partial_rollout": true,
+    "generation_router": {
+      "enabled": true,
+      "session_affinity": true
+    }
+  },
+  "svg_logprob_anomaly_policy": {
+    "max_quarantined_rows": 16,
+    "max_quarantined_fraction": 0.0625,
+    "max_consecutive_anomalous_steps": null,
+    "finite_same_version_only": true,
+    "resample": false
+  },
+  "token_capture": {
+    "enabled": true
+  },
+  "svg_token_delivery": "native_qwen_gym_chat_tokens",
+  "svg_training_algorithm": "grpo",
+  "vision2code_rl": {
+    "model": "/home/ubuntu/models/Qwen3.8-27B",
+    "initialization_mode": "base_qwen27b",
+    "data": "/home/ubuntu/CodingDINO/data/3DCodeData/train",
+    "evaluation_data": "/home/ubuntu/CodingDINO/data/3DCodeData/validation",
+    "runtime": "/home/ubuntu/CodingDINO/runtime/learner",
+    "agent_runtime": "/home/ubuntu/CodingDINO/.pixi/runtime/agent",
+    "dino_model": "/home/ubuntu/CodingDINO/models/dinov2-large",
+    "reward_config": {
+      "encoder": "dinov2_l",
+      "dinov3_model": null,
+      "depth": null,
+      "depth_scope": "3d_only"
+    },
+    "external_reward": {
+      "server_url": "http://127.0.0.1:8720/",
+      "request_timeout": 3600.0,
+      "chamfer_normalization": "rms_radius",
+      "chamfer_temperature": 1.0,
+      "metric_weights": {
+        "executability": 0.0,
+        "chamfer": 0.3,
+        "dinov3": 0.2,
+        "uni3d": 0.3,
+        "uni3d_image": 0.2
+      }
+    },
+    "ffmpeg_bin": "/usr/bin",
+    "harness": "/home/ubuntu/CodingDINO/research/vision2code_agentic_rl/configs/harness/vision2code_harness_v1.yaml",
+    "runtime_reuse_manifest": null,
+    "input_media_root": null,
+    "resume_checkpoint": null,
+    "best_warm_start_manifest": null,
+    "pretrained_checkpoint_path": null,
+    "context_tokens": 163840,
+    "max_turn_tokens": 16384,
+    "thinking": "medium",
+    "thinking_budget_tokens": 4096,
+    "context_budget_source": "local_bound",
+    "score_centering": true,
+    "score_centering_top_logprobs": 32,
+    "flat_logprobs": true,
+    "enable_dynamic_sampling": false,
+    "streaming_subchunk_groups": null,
+    "max_inflight_prompts": null,
+    "vllm_max_num_seqs": 16,
+    "gym_concurrency": 32,
+    "dino_ranks_count": 8,
+    "num_nodes": 1,
+    "gpus_per_node": 4,
+    "retain_best_and_latest": false,
+    "prompts_per_step": 4,
+    "rollouts_per_prompt": 4,
+    "max_steps": 495,
+    "max_epochs": 1,
+    "learning_rate": 1e-06,
+    "learning_rate_warmup_steps": 0,
+    "logprob_chunk_size": 1024,
+    "seed": 42,
+    "validation_period": 20,
+    "validation_temperature": 0.0,
+    "checkpoint_period": 80,
+    "checkpoints_to_keep": 5,
+    "reference_policy_kl_penalty": 0.01,
+    "learner_context_parallel_size": 1,
+    "rollout_gpu_memory_utilization": 0.4,
+    "optimizer_cpu_offload": true,
+    "same_version_rollouts": true,
+    "use_leave_one_out_baseline": false,
+    "records": 1980,
+    "data_sha256": "528fe5626639820fba9b6f0c31f7affc4546df8eb43c1e979a8fb53a9abff36e",
+    "mtp_available": true,
+    "harness_version": "vision2code_harness_v1",
+    "reward": "valid explicit finish + full render: Remote 3DCodeData reward on the submitted Blender scene; otherwise 0",
+    "validation": {
+      "records": 20,
+      "task_counts": {
+        "img2blender": 20
+      },
+      "sha256": "b1e3566b79c57fa1fb34df1b87b87891ded3eb47c4d2ad3d7bfb488275751a7d",
+      "period": 20,
+      "schedule": "before training, every configured optimizer period, and end; fixed one rollout/sample"
+    }
+  }
+}

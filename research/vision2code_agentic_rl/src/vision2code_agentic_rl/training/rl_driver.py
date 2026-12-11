@@ -3,6 +3,7 @@
 """SingleController GRPO driver for Vision2Code Harness v1 with SC & multi-encoder rewards."""
 
 import argparse
+import asyncio
 import hashlib
 import json
 import os
@@ -71,6 +72,16 @@ def main() -> None:
     )
     warm = load_best_warm_start(campaign, configuration)
     validate_async_settings(configuration)
+    external_reward = settings.get("external_reward")
+    if external_reward is not None:
+        from vision2code_agentic_rl.training.three_d_code_reward import (
+            ExternalRewardConfig,
+            qualify_reward_server,
+        )
+
+        asyncio.run(
+            qualify_reward_server(ExternalRewardConfig.model_validate(external_reward))
+        )
     prepare_run_directory(run)
     seeded_checkpoint = (
         seed_native_resume(resume, campaign) if resume is not None else None
@@ -91,10 +102,17 @@ def main() -> None:
         SVG_TASK_STORAGE_ROOT=str(campaign),
         NRL_REFIT_BUFFER_SIZE_BYTES="1700577935",
         PYTHONDONTWRITEBYTECODE="1",
-        V2C_DINO_SERVICE_CONFIG=str(campaign / "configs/dino_service.json"),
-        SVG_DINO_SERVICE_CONFIG=str(campaign / "configs/dino_service.json"),
     )
-    gym_root = bind_runtime(runtime, component_root=run / "gym_components")
+    for key in ("V2C_DINO_SERVICE_CONFIG", "SVG_DINO_SERVICE_CONFIG"):
+        if external_reward is None:
+            os.environ[key] = str(campaign / "configs/dino_service.json")
+        else:
+            os.environ.pop(key, None)
+    gym_root = bind_runtime(
+        runtime,
+        expected_gpus=configuration["cluster"]["gpus_per_node"],
+        component_root=run / "gym_components",
+    )
     register_adaptive_model_component(gym_root)
     from nemo_gym import PARENT_DIR
 
@@ -231,7 +249,9 @@ def main() -> None:
         nodes = [node for node in ray.nodes() if node["Alive"]]
     assert len(nodes) == expected_nodes and all(
         node["Resources"].get("GPU") == expected_gpus for node in nodes
-    ), f"Expected {expected_nodes}x{expected_gpus} Ray GPUs, got {len(nodes)} alive nodes"
+    ), (
+        f"Expected {expected_nodes}x{expected_gpus} Ray GPUs, got {len(nodes)} alive nodes"
+    )
     guard = AsyncLogprobGuard(
         run / "logprob_diagnostics",
         LogprobGuardConfig(),
@@ -283,13 +303,14 @@ def main() -> None:
         "dino_service_status"
     )
     write(run / "learner_services.json", statuses)
-    qualify_reward_services(
-        {
-            "v2c_dino_service": json.loads(
-                (campaign / "configs/dino_service.json").read_text()
-            )
-        }
-    )
+    if external_reward is None:
+        qualify_reward_services(
+            {
+                "v2c_dino_service": json.loads(
+                    (campaign / "configs/dino_service.json").read_text()
+                )
+            }
+        )
     write(
         run / "ready.json",
         dict(
@@ -300,9 +321,15 @@ def main() -> None:
             prompts_per_step=settings["prompts_per_step"],
             rollouts_per_prompt=settings["rollouts_per_prompt"],
             model=config.policy["model_name"],
-            dino_model=settings["dino_model"],
-            reward_config=settings["reward_config"],
-            reward_resolution=[448, 448],
+            **(
+                dict(
+                    dino_model=settings["dino_model"],
+                    reward_config=settings["reward_config"],
+                    reward_resolution=[448, 448],
+                )
+                if external_reward is None
+                else dict(external_reward=external_reward)
+            ),
             native_prefix=True,
             restored_step=resume.source_step if resume is not None else None,
             input_media_root=settings.get("input_media_root"),

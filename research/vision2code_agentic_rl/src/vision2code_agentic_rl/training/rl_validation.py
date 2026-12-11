@@ -28,13 +28,14 @@ from vision2code_agentic_rl.gym.metrics import read_episode_metrics
 
 
 def summarize(rows):
-    valid = [row["score"]["dino"] for row in rows if row["score"]["execution_success"]]
+    valid = [row["score"] for row in rows if row["score"]["execution_success"]]
+    dino = [score["dino"] for score in valid if "dino" in score]
     summary = dict(
         samples=len(rows),
         valid_submissions=len(valid),
         finish_rate=len(valid) / len(rows),
         reward_mean=statistics.mean(row["score"]["reward"] for row in rows),
-        dino_valid_mean=statistics.mean(valid) if valid else None,
+        dino_valid_mean=statistics.mean(dino) if dino else None,
         model_calls_mean=statistics.mean(row["model_calls"] for row in rows),
         tool_calls_mean=statistics.mean(
             sum(row["tool_counts"].values()) for row in rows
@@ -56,6 +57,10 @@ def summarize(rows):
                 "Every valid mixed-encoder sample requires a DINOv3 measurement"
             )
         summary["dinov3_valid_mean"] = statistics.mean(measured) if measured else None
+    for metric in ("chamfer", "uni3d", "uni3d_image"):
+        values = [score[metric] for score in valid if score.get(metric) is not None]
+        if values:
+            summary[f"{metric}_valid_mean"] = statistics.mean(values)
     if any("depth_applied" in row["score"] for row in rows):
         depths = []
         for row in rows:
@@ -108,7 +113,6 @@ class Vision2CodeValidation:
         folder = self.run_dir / "evaluations" / f"step_{step:06d}"
         folder.mkdir(parents=True, exist_ok=False)
 
-
         def receipts():
             return read_episode_metrics(self.run_dir / "rollouts")
 
@@ -125,7 +129,8 @@ class Vision2CodeValidation:
                 processor=self.processor,
             )
             rows = [
-                row for row in receipts()
+                row
+                for row in receipts()
                 if row["workspace"] not in before and row["source_split"] == "clean_dev"
             ]
             if len(rows) != len(ids) or {row["sample_id"] for row in rows} != ids:
@@ -147,7 +152,7 @@ class Vision2CodeValidation:
                 summary["reward_mean"], metrics["accuracy"], abs_tol=1e-6
             ):
                 raise ValueError(
-                    "Native validation rewards disagree with persisted DINO receipts"
+                    "Native validation rewards disagree with persisted reward receipts"
                 )
             task_groups = {
                 name: summarize(
@@ -185,16 +190,22 @@ class Vision2CodeValidation:
                     }
                 )
             logger.log_metrics(scalars, step=step, prefix="validation")
-        if step == 0 and self.config.vision2code_rl.get("retain_best_and_latest", False):
+        if step == 0 and self.config.vision2code_rl.get(
+            "retain_best_and_latest", False
+        ):
             if self.config.vision2code_rl.get("best_warm_start_manifest"):
                 from vision2code_agentic_rl.training.rl_warmstart import (
                     load_best_warm_start,
                     publish_warm_start_baseline,
                 )
 
-                warm = load_best_warm_start(self.run_dir.parent, self.config.model_dump())
+                warm = load_best_warm_start(
+                    self.run_dir.parent, self.config.model_dump()
+                )
                 if warm is None or warm.training_start_step != 0:
-                    raise ValueError("Initial validation must select the actual fresh-fork policy")
+                    raise ValueError(
+                        "Initial validation must select the actual fresh-fork policy"
+                    )
                 publish_warm_start_baseline(self.run_dir.parent, warm, report)
             else:
                 from vision2code_agentic_rl.training.rl_retention import retain

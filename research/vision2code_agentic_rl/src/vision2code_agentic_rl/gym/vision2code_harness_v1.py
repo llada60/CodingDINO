@@ -51,6 +51,10 @@ from vision2code_agentic_rl.harness.vision2code_harness_v1.input_media import (
 from vision2code_agentic_rl.paths import PROJECT_ROOT
 from vision2code_agentic_rl.rewards.dino import DinoServiceConfig
 from vision2code_agentic_rl.training.rl_reward_config import VisionRewardConfig
+from vision2code_agentic_rl.training.three_d_code_reward import (
+    ExternalRewardConfig,
+    remote_blend_reward,
+)
 from vision2code.core.store import Store
 
 
@@ -125,10 +129,17 @@ class Vision2CodeV1GymConfig(BaseResponsesAPIAgentConfig):
     local_harness_path: Path | None = None
     dino_reward: DinoServiceConfig | None = None
     reward_config: VisionRewardConfig = Field(default_factory=VisionRewardConfig)
+    external_reward: ExternalRewardConfig | None = None
+    reward_run_id: str | None = None
     input_media_root: Path | None = None
+
     # Enabled automatically when token_capture / Score Centering (sc) is active.
     use_capture_ledger: bool = False
     concurrency: int = Field(default=32, ge=1)
+
+    @property
+    def online_rl(self) -> bool:
+        return self.dino_reward is not None or self.external_reward is not None
 
 
 class Vision2CodeV1GymAgent(SimpleResponsesAPIAgent):
@@ -141,6 +152,7 @@ class Vision2CodeV1GymAgent(SimpleResponsesAPIAgent):
                 "harness_version",
                 "context_tokens",
                 "max_output_tokens",
+                "max_turn_tokens",
                 "thinking",
                 "max_model_calls",
                 "max_tool_calls",
@@ -164,7 +176,7 @@ class Vision2CodeV1GymAgent(SimpleResponsesAPIAgent):
         raise NotImplementedError("Use /run with a visual-code task")
 
     def episode_config(self, body: Vision2CodeRequest) -> Vision2CodeConfig:
-        if self.config.dino_reward is None:
+        if not self.config.online_rl:
             return self.config.harness
         sampling = body.responses_create_params
         if sampling.temperature is None or sampling.top_p is None:
@@ -180,7 +192,7 @@ class Vision2CodeV1GymAgent(SimpleResponsesAPIAgent):
     def model_request_metadata(
         self, body: Vision2CodeRequest, session_id: str
     ) -> dict[str, str]:
-        if self.config.dino_reward is None:
+        if not self.config.online_rl:
             return {}
         return {
             "svg_rollout_split": (
@@ -190,7 +202,7 @@ class Vision2CodeV1GymAgent(SimpleResponsesAPIAgent):
         }
 
     async def end_model_session(self, session_id: str, cookies: Any) -> None:
-        if self.config.dino_reward is None:
+        if not self.config.online_rl:
             return
         response = await self.server_client.post(
             server_name=self.config.model_server.name,
@@ -213,7 +225,7 @@ class Vision2CodeV1GymAgent(SimpleResponsesAPIAgent):
         ledger_training = (
             self.config.use_capture_ledger and body.source_split == "train"
         )
-        if self.config.dino_reward is not None:
+        if self.config.online_rl:
             if body.capture_rollout_id is None:
                 body = body.model_copy(update={"capture_rollout_id": uuid.uuid4().hex})
             identity = (
@@ -243,7 +255,10 @@ class Vision2CodeV1GymAgent(SimpleResponsesAPIAgent):
                 body.output,
                 body.task_instruction,
             )
-            if body.user_prompt is not None and body.user_prompt != prompt["user_prompt"]:
+            if (
+                body.user_prompt is not None
+                and body.user_prompt != prompt["user_prompt"]
+            ):
                 raise ValueError(
                     "user_prompt must match the shared task-class template; use task_instruction for original sample instructions"
                 )
@@ -324,9 +339,7 @@ class Vision2CodeV1GymAgent(SimpleResponsesAPIAgent):
                 json.dumps(
                     {
                         "mode": (
-                            "capture_ledger"
-                            if ledger_training
-                            else "contiguous_prefix"
+                            "capture_ledger" if ledger_training else "contiguous_prefix"
                         ),
                         "requests": native_contexts,
                     },
@@ -351,22 +364,40 @@ class Vision2CodeV1GymAgent(SimpleResponsesAPIAgent):
 
             reward_value = 0.0
             token_metrics: dict[str, Any] = {}
-            if self.config.dino_reward is not None:
-                from vision2code_agentic_rl.training.rl_reward import (
-                    remote_episode_reward,
-                )
-
+            if self.config.online_rl:
                 if not ledger_training and episode["model_calls"] > 0:
                     outputs, token_metrics = await asyncio.to_thread(
                         training_output_from_episode, episode
                     )
                     episode["token_delivery"] = token_metrics
-                score = await asyncio.to_thread(
-                    remote_episode_reward,
-                    episode,
-                    self.config.dino_reward,
-                    self.config.reward_config,
-                )
+                if self.config.external_reward is not None:
+                    if (
+                        body.output != "blender"
+                        or body.original_id is None
+                        or self.config.reward_run_id is None
+                    ):
+                        raise ValueError(
+                            "3DCodeData reward requires a Blender object ID and a run ID"
+                        )
+                    score = await remote_blend_reward(
+                        episode,
+                        self.config.external_reward,
+                        object_id=body.original_id,
+                        split="train" if body.source_split == "train" else "val",
+                        run_id=self.config.reward_run_id,
+                    )
+                else:
+                    from vision2code_agentic_rl.training.rl_reward import (
+                        remote_episode_reward,
+                    )
+
+                    assert self.config.dino_reward is not None
+                    score = await asyncio.to_thread(
+                        remote_episode_reward,
+                        episode,
+                        self.config.dino_reward,
+                        self.config.reward_config,
+                    )
                 reward_value = score["reward"]
                 episode["training_reward"] = score
                 receipt = dict(
@@ -390,7 +421,7 @@ class Vision2CodeV1GymAgent(SimpleResponsesAPIAgent):
 
             create_params = (
                 body.responses_create_params
-                if self.config.dino_reward is not None
+                if self.config.online_rl
                 else body.responses_create_params.model_copy(update={"input": inputs})
             )
             return Vision2CodeResponse(

@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import fcntl
 import hashlib
 import json
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import aiohttp
 
@@ -67,7 +69,9 @@ def _build_single_row(
     }
 
 
-def _export_submitted_outputs(episode: dict[str, Any], store: Store, out_dir: Path) -> dict[str, Any]:
+def _export_submitted_outputs(
+    episode: dict[str, Any], store: Store, out_dir: Path
+) -> dict[str, Any]:
     """Materialize the submitted code file(s) and final rendered PNG(s) for user inspection."""
     submitted = episode.get("submitted_ref")
     if not submitted:
@@ -102,6 +106,19 @@ def _export_submitted_outputs(episode: dict[str, Any], store: Store, out_dir: Pa
 
 
 async def run_inference(args: argparse.Namespace) -> list[dict[str, Any]]:
+    output = args.output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # Keep the lock beside the output so archiving a single-sample attempt
+    # cannot move it and allow another process to acquire a different inode.
+    with (output.parent / f".{output.name}.inference.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError(f"Inference is already running for {output}") from None
+        return await _run_inference(args)
+
+
+async def _run_inference(args: argparse.Namespace) -> list[dict[str, Any]]:
     from nemo_gym.global_config import (
         GlobalConfigDictParserConfig,
         set_global_config_dict,
@@ -186,7 +203,7 @@ async def run_inference(args: argparse.Namespace) -> list[dict[str, Any]]:
 
     async with aiohttp.ClientSession(
         connector=aiohttp.TCPConnector(limit=0),
-        timeout=aiohttp.ClientTimeout(total=None, sock_connect=60),
+        timeout=aiohttp.ClientTimeout(total=None, sock_connect=60, sock_read=300),
         trust_env=False,
     ) as session:
 
@@ -197,10 +214,32 @@ async def run_inference(args: argparse.Namespace) -> list[dict[str, Any]]:
                     if args.input_jsonl is None
                     else args.output / "samples" / row["sample_id"]
                 )
-                sample_dir.mkdir(parents=True, exist_ok=True)
                 receipt_path = sample_dir / "result.json"
                 if receipt_path.is_file():
                     return json.loads(receipt_path.read_text())
+
+                episode_path = sample_dir / "episode" / "episode.json"
+                saved_episode = (
+                    json.loads(episode_path.read_text())
+                    if episode_path.is_file()
+                    else None
+                )
+                if saved_episode is None and (sample_dir / "episode").exists():
+                    # Episodes cannot resume their agent state. Keep the interrupted
+                    # attempt for inspection and retry with a fresh workspace/store.
+                    archive = (
+                        sample_dir.parent
+                        / ".interrupted"
+                        / sample_dir.name
+                        / uuid4().hex
+                    )
+                    archive.parent.mkdir(parents=True, exist_ok=True)
+                    sample_dir.rename(archive)
+                    print(
+                        f"Retrying {row['sample_id']}; interrupted attempt: {archive}",
+                        flush=True,
+                    )
+                sample_dir.mkdir(parents=True, exist_ok=True)
 
                 trajectory_id = hashlib.sha256(
                     f"{sample_dir.resolve()}:{row['sample_id']}".encode()
@@ -223,27 +262,30 @@ async def run_inference(args: argparse.Namespace) -> list[dict[str, Any]]:
                     )
 
                 store = Store(sample_dir / "store")
-                task_ref, artifact_ref = await asyncio.to_thread(
-                    prepare_task, row, sample_dir, store, config
-                )
-                task_type = (
-                    "chart" if row["output"] == "pythoncode" else row["output"]
-                )
-                profile_key = (
-                    "video_" if row["modality"] == "video" else ""
-                ) + task_type
-                episode = await run_episode(
-                    root=sample_dir / "episode",
-                    harness=BoundedHarness(store, config.runtime_profiles),
-                    task_ref=task_ref,
-                    artifact_ref=artifact_ref,
-                    profile=config.task_profiles[profile_key],
-                    call=call,
-                    model=args.model,
-                    config=config,
-                    prompt_path=args.system_prompt,
-                    seed=args.seed,
-                )
+                if saved_episode is not None:
+                    episode = saved_episode
+                else:
+                    task_ref, artifact_ref = await asyncio.to_thread(
+                        prepare_task, row, sample_dir, store, config
+                    )
+                    task_type = (
+                        "chart" if row["output"] == "pythoncode" else row["output"]
+                    )
+                    profile_key = (
+                        "video_" if row["modality"] == "video" else ""
+                    ) + task_type
+                    episode = await run_episode(
+                        root=sample_dir / "episode",
+                        harness=BoundedHarness(store, config.runtime_profiles),
+                        task_ref=task_ref,
+                        artifact_ref=artifact_ref,
+                        profile=config.task_profiles[profile_key],
+                        call=call,
+                        model=args.model,
+                        config=config,
+                        prompt_path=args.system_prompt,
+                        seed=args.seed,
+                    )
                 exported = await asyncio.to_thread(
                     _export_submitted_outputs, episode, store, sample_dir
                 )
@@ -258,7 +300,8 @@ async def run_inference(args: argparse.Namespace) -> list[dict[str, Any]]:
                     "episode": episode,
                 }
                 atomic_write(
-                    receipt_path, json.dumps(summary, indent=2, ensure_ascii=False).encode()
+                    receipt_path,
+                    json.dumps(summary, indent=2, ensure_ascii=False).encode(),
                 )
                 print(
                     json.dumps(
@@ -273,13 +316,32 @@ async def run_inference(args: argparse.Namespace) -> list[dict[str, Any]]:
                 )
                 return summary
 
-        return list(await asyncio.gather(*(_run_one(r) for r in rows)))
+        results = await asyncio.gather(
+            *(_run_one(r) for r in rows), return_exceptions=True
+        )
+        failures: list[Exception] = []
+        summaries: list[dict[str, Any]] = []
+        for row, result in zip(rows, results, strict=True):
+            if isinstance(result, Exception):
+                result.add_note(f"sample_id: {row['sample_id']}")
+                failures.append(result)
+            elif isinstance(result, BaseException):
+                raise result
+            else:
+                summaries.append(result)
+        if failures:
+            raise ExceptionGroup(
+                "Inference failed; completed samples are saved for retry", failures
+            )
+        return summaries
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--input", type=Path, help="Path to a single target image or video")
+    mode.add_argument(
+        "--input", type=Path, help="Path to a single target image or video"
+    )
     mode.add_argument(
         "--input-jsonl", type=Path, help="Path to a JSONL file for batch inference"
     )
@@ -293,7 +355,9 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["image", "video"],
         help="Input modality (auto-detected from file suffix if omitted)",
     )
-    parser.add_argument("--instruction", type=str, help="Optional extra task instruction")
+    parser.add_argument(
+        "--instruction", type=str, help="Optional extra task instruction"
+    )
     parser.add_argument("--sample-id", type=str, help="Optional sample identifier")
     parser.add_argument(
         "--endpoint",

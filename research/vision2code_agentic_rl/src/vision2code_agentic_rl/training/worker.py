@@ -58,11 +58,17 @@ class LearnerWorker(AlignedMegatronWorkerImpl):
         super().__init__(*args, **kwargs)
         self.dino_service: subprocess.Popen | None = None
         self.dino_service_log = None
-        settings_path = Path(
-            os.environ.get("V2C_DINO_SERVICE_CONFIG")
-            or os.environ["SVG_DINO_SERVICE_CONFIG"]
+        settings_path = os.environ.get("V2C_DINO_SERVICE_CONFIG") or os.environ.get(
+            "SVG_DINO_SERVICE_CONFIG"
         )
-        settings = DinoServiceConfig.model_validate_json(settings_path.read_text())
+        if settings_path is None:
+            print(
+                "VISUAL_LEARNER " + json.dumps(self.dino_service_status()), flush=True
+            )
+            return
+        settings = DinoServiceConfig.model_validate_json(
+            Path(settings_path).read_text()
+        )
         if self.rank in settings.all_service_ranks:
             device = torch.cuda.current_device()
             torch.cuda.empty_cache()

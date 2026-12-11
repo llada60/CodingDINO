@@ -52,7 +52,9 @@ def compile_cache_environment(
     }
 
 
-def bind_runtime(root: Path, *, component_root: Path | None = None) -> Path:
+def bind_runtime(
+    root: Path, *, expected_gpus: int, component_root: Path | None = None
+) -> Path:
     """Register per-backend interpreters in ACTOR_ENVIRONMENT_REGISTRY without mutating base venv."""
     bootstrap = root.parent / "bootstrap"
     fast_inference = (bootstrap / "fast_runtime_versions.json").is_file()
@@ -80,8 +82,11 @@ def bind_runtime(root: Path, *, component_root: Path | None = None) -> Path:
         if record["cuda_kernel_test"] != "passed":
             raise ValueError("Runtime has not passed its allocated H800 kernel test")
         records.append(record)
-    if records[0]["visible_gpus"] != 8:
-        raise ValueError("Inference runtime did not verify all allocated GPUs")
+    if records[0]["visible_gpus"] != expected_gpus:
+        raise ValueError(
+            f"Inference runtime verified {records[0]['visible_gpus']} GPUs; "
+            f"the experiment allocates {expected_gpus} per node"
+        )
     for field in ("python", "torch", "cuda"):
         if records[0][field] != records[1][field]:
             raise ValueError(f"Training/inference runtime {field} versions differ")

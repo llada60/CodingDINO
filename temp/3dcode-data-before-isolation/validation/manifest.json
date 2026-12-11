@@ -1,0 +1,8 @@
+{
+  "records": 20,
+  "validation_sha256": "b1e3566b79c57fa1fb34df1b87b87891ded3eb47c4d2ad3d7bfb488275751a7d",
+  "task_counts": {
+    "img2blender": 20
+  },
+  "training_sha256": "528fe5626639820fba9b6f0c31f7affc4546df8eb43c1e979a8fb53a9abff36e"
+}

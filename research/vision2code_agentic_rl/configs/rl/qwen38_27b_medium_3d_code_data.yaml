@@ -1,0 +1,46 @@
+model: /home/ubuntu/models/Qwen3.8-27B
+initialization_mode: base_qwen27b
+data: ./data/3DCodeData/train
+evaluation_data: ./data/3DCodeData/validation
+runtime: ./runtime/learner
+agent_runtime: ./runtime/agent
+harness: ./research/vision2code_agentic_rl/configs/harness/vision2code_harness_v1.yaml
+context_tokens: 163840
+max_turn_tokens: 16384
+thinking: medium
+thinking_budget_tokens: 4096
+score_centering: true
+score_centering_top_logprobs: 32
+flat_logprobs: true
+enable_dynamic_sampling: false
+num_nodes: 1
+gpus_per_node: 4
+learner_context_parallel_size: 1
+rollout_gpu_memory_utilization: 0.4
+optimizer_cpu_offload: true
+prompts_per_step: 4
+rollouts_per_prompt: 4
+max_steps: 495
+max_epochs: 1
+learning_rate: 1.0e-06
+learning_rate_warmup_steps: 0
+seed: 42
+validation_period: 20
+validation_temperature: 0.0
+checkpoint_period: 80
+checkpoints_to_keep: 5
+retain_best_and_latest: false
+reference_policy_kl_penalty: 0.01
+same_version_rollouts: true
+use_leave_one_out_baseline: false
+external_reward:
+  server_url: http://127.0.0.1:8720
+  request_timeout: 3600
+  chamfer_normalization: rms_radius
+  chamfer_temperature: 1.0
+  metric_weights:
+    executability: 0
+    chamfer: 0.3
+    dinov3: 0.2
+    uni3d: 0.3
+    uni3d_image: 0.2

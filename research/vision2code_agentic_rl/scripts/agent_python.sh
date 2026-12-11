@@ -18,7 +18,11 @@ export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false
 v2c_cairo="${V2C_CAIRO_ROOT:-$v2c_repo/runtime/learner/cairo}"
 if [[ -d "$v2c_cairo/lib" ]]; then
   export LD_LIBRARY_PATH="$v2c_cairo/lib:${LD_LIBRARY_PATH-}"
-  export FONTCONFIG_FILE="$v2c_cairo/fonts.conf" FONTCONFIG_PATH="$v2c_cairo"
+  if [[ -f "$v2c_cairo/fonts.conf" ]]; then
+    export FONTCONFIG_FILE="$v2c_cairo/fonts.conf" FONTCONFIG_PATH="$v2c_cairo"
+  elif [[ -f "$v2c_cairo/etc/fonts/fonts.conf" ]]; then
+    export FONTCONFIG_FILE="$v2c_cairo/etc/fonts/fonts.conf" FONTCONFIG_PATH="$v2c_cairo/etc/fonts"
+  fi
 fi
 
 if [[ -n "${V2C_AGENT_PYTHON:-}" ]]; then

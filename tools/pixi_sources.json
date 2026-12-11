@@ -1,0 +1,14 @@
+{
+  "openhands": {
+    "url": "https://github.com/sdevare-nv/nv-OpenHands.git",
+    "revision": "54d2a95edc666551b854a7e5d4205ec69e60ff23",
+    "provenance": "https://github.com/NVIDIA-NeMo/Gym/blob/main/responses_api_agents/swe_agents/configs/swebench_openhands.yaml"
+  },
+  "blender": {
+    "url": "https://download.blender.org/release/Blender5.0/blender-5.0.1-linux-x64.tar.xz",
+    "sha256": "8019580ee1b7262e505f4196a00237ccf743c88d205b38d34201510676e60b09",
+    "directory": "blender-5.0.1-linux-x64",
+    "version": "5.0.1",
+    "build_hash": "a3db93c5b259"
+  }
+}

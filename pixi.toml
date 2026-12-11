@@ -1,0 +1,184 @@
+[workspace]
+channels = ["conda-forge"]
+name = "CodingDINO"
+platforms = ["linux-64"]
+version = "0.1.0"
+
+[tasks]
+setup-sources = "python tools/pixi_runtime.py sources"
+configure = "python tools/pixi_runtime.py configure"
+doctor = "python tools/pixi_runtime.py doctor"
+download-model = "hf download Skywalker0410/CodingDINO --local-dir CodingDINO-model"
+download-3d-data = "hf download lingada/3DHarnessBench --repo-type dataset --local-dir data/3dharnessbench"
+
+[activation]
+scripts = ["tools/pixi_activate.sh"]
+
+[dependencies]
+python = ">=3.13.14,<3.14"
+uv = ">=0.9,<1"
+git = ">=2.43,<3"
+git-lfs = ">=3,<4"
+ffmpeg = ">=7,<9"
+libseccomp = ">=2.5,<3"
+cairo = ">=1.18,<2"
+pango = ">=1.54,<2"
+fontconfig = ">=2.15,<3"
+pkg-config = ">=0.29,<1"
+
+[pypi-dependencies]
+huggingface-hub = ">=1.0,<2"
+pydantic = ">=2.11,<3"
+pyyaml = ">=6,<7"
+pillow = ">=11,<13"
+pytest = ">=9,<10"
+ruff = ">=0.14,<1"
+
+[feature.harness.pypi-dependencies]
+vision2code-agentic-rl = { path = "research/vision2code_agentic_rl", editable = true }
+nemo-gym = "==0.7.0"
+litellm = "==1.77.7"
+openhands-aci = "==0.3.2"
+browsergym-core = "==0.13.3"
+fastmcp = "==2.14.7"
+aiohttp = ">=3.14.4,<4"
+jinja2 = ">=3.1,<4"
+numpy = ">=2,<2.5"
+toml = ">=0.10,<1"
+termcolor = ">=3,<4"
+tenacity = ">=9,<10"
+deprecated = ">=1.2,<2"
+pexpect = ">=4.9,<5"
+bashlex = "==0.18"
+json-repair = ">=0.50,<1"
+python-frontmatter = ">=1.1,<2"
+python-json-logger = ">=3,<5"
+python-socketio = ">=5.11,<6"
+pyjwt = ">=2.15,<3"
+boto3 = ">=1.40,<2"
+google-cloud-storage = ">=3,<4"
+html2text = ">=2025.4.15"
+dirhash = ">=0.5,<1"
+redis = ">=6,<7"
+binaryornot = ">=0.4,<1"
+whatthepatch = ">=1,<2"
+python-docx = ">=1.2,<2"
+python-pptx = ">=1,<2"
+pypdf = ">=6,<7"
+pylatexenc = ">=2.10,<3"
+jupyter-kernel-gateway = "==3.0.1"
+memory-profiler = ">=0.61,<1"
+libtmux = ">=0.46,<1"
+pybase62 = ">=1,<2"
+kubernetes = ">=33,<38"
+psutil = ">=7,<8"
+transformers = ">=5.10.4,<6"
+
+[feature.harness.tasks]
+setup = { depends-on = ["check-harness", "configure"] }
+infer = { cmd = "bash research/vision2code_agentic_rl/scripts/infer.sh --config .pixi/config/harness.yaml", depends-on = ["setup-sources", "configure"] }
+harness-help = { cmd = "bash research/vision2code_agentic_rl/scripts/infer.sh --help", depends-on = ["setup-sources"] }
+check-harness = { cmd = "python tools/pixi_runtime.py check-harness", depends-on = ["setup-sources"] }
+prepare-3d-base = "python tools/pixi_runtime.py prepare-base3d"
+check-3d-base = "python tools/pixi_sandboxes.py doctor --config .pixi/config/codingdino-base-3dharness/harness.yaml"
+link-3d-metrics = "python tools/pixi_runtime.py link-metrics"
+export-3d-base = "python tools/pixi_3d_results.py"
+setup-sandboxes = "python tools/pixi_sandboxes.py setup"
+check-sandboxes = "python tools/pixi_sandboxes.py check"
+infer-3d-base = { cmd = "python tools/pixi_sandboxes.py infer --config .pixi/config/codingdino-base-3dharness/harness.yaml --input-jsonl .pixi/config/codingdino-base-3dharness/inputs.jsonl --model CodingDINO-Base --concurrency 1 --render-concurrency 1 --output outputs/CodingDINO-Base/medium_160k", depends-on = ["setup-sources"] }
+configure-rl-agent = { cmd = "python tools/pixi_runtime.py configure-rl-agent", depends-on = ["setup-sources"], description = "Bind the RL Gym agent to the Pixi environment" }
+
+[feature.serve.pypi-dependencies]
+vllm = "==0.29.0"
+numpy = ">=2,<2.5"
+
+[feature.serve.tasks]
+serve = "python tools/pixi_runtime.py serve"
+check-vllm = "python tools/pixi_runtime.py check-vllm"
+serve-3d-base = "python tools/pixi_runtime.py serve --model .pixi/models/Qwen3.8-27B --served-model-name CodingDINO-Base --max-model-len 163840 --max-num-seqs 1"
+
+[feature.score.dependencies]
+cmake = ">=3.28,<5"
+ninja = ">=1.11,<2"
+cxx-compiler = ">=1.7,<2"
+
+[feature.score.pypi-dependencies]
+torch = "==2.14.1"
+torchvision = "==0.29.2"
+transformers = "==5.19.0"
+numpy = ">=2,<2.5"
+scipy = ">=1.14,<2"
+scikit-image = ">=0.25,<1"
+trimesh = ">=4,<6"
+point-cloud-utils = "==0.34.0"
+gudhi = ">=3.11,<4"
+open-clip-torch = ">=3.3,<4"
+timm = ">=1.0,<2"
+einops = ">=0.8,<1"
+easydict = "==1.13"
+ftfy = ">=6,<7"
+sentencepiece = ">=0.2,<1"
+accelerate = ">=1.12,<2"
+python-dotenv = ">=1,<2"
+tqdm = ">=4.67,<5"
+requests = ">=2.32,<3"
+loguru = ">=0.7,<1"
+matplotlib = ">=3.10,<4"
+
+[feature.score.tasks]
+score-3d = { cmd = "python tools/pixi_runtime.py score", depends-on = ["setup-sources"] }
+score-help = { cmd = "python tools/pixi_runtime.py score --help", depends-on = ["setup-sources"] }
+check-score = { cmd = "python tools/pixi_runtime.py check-score", depends-on = ["setup-sources"] }
+export-3d = "python research/vision2code_bench/adapters/prepare_3dharness.py"
+score-3d-base = { cmd = "python tools/pixi_runtime.py score --setting Single-view --agent harness-qwen27b --data-path $PIXI_PROJECT_ROOT/data/3dharnessbench/benchmark --output-dir $PIXI_PROJECT_ROOT/outputs/CodingDINO-Base/medium_160k/official --blender $PIXI_PROJECT_ROOT/runtime/sandboxes/blender5/opt/blender/blender --device cuda --num-parallel 4", depends-on = [{ task = "export-3d-base", environment = "default" }] }
+
+[environments]
+default = ["harness"]
+serve = ["serve"]
+score = ["score"]
+sandbox = { features = ["sandbox"], no-default-feature = true }
+
+[environments.learner.pypi-dependencies]
+torch = "==2.13.0"
+torchvision = "==0.28.0"
+transformers = "==5.12.1"
+numpy = "==2.4.6"
+nemo-lens = { git = "https://github.com/NVIDIA-NeMo/Lens.git", rev = "b0f977d414b2f89938604a0b7eaa78ee08bc8700", extras = ["sdk", "aiohttp"] }
+transferqueue = { git = "https://github.com/Ascend/TransferQueue.git", rev = "c51614308b68c8d7a87c9b3ef62d59e14c69bde2" }
+torchdata = ">=0.11.0, <0.12"
+nvtx = ">=0.2.17, <0.3"
+hydra-core = ">=1.3.8, <2"
+omegaconf = ">=2.3.1, <3"
+rich = ">=15.0.0, <16"
+datasets = ">=4"
+nemo-gym = "==0.7.0"
+nvidia-ml-py = "==13.610.43"
+colored = "==2.2.3"
+tiktoken = ">=0.14.0, <0.15"
+sentencepiece = ">=0.2.3, <0.3"
+blobfile = ">=4.0.0, <5"
+num2words = ">=0.5.14"
+swanlab = ">=0.10.7, <0.11"
+tensorboard = ">=2.22.0, <3"
+matplotlib = ">=3.11.2, <4"
+math-verify = ">=0.9.0, <0.10"
+open-clip-torch = ">=4.3.0, <5"
+soundfile = ">=0.13.1"
+scipy = ">=1.18.1, <2"
+
+[environments.learner.tasks]
+check-rl-config = { cmd = "python -m vision2code_agentic_rl.training.config", description = "Validate prepared GRPO configuration with NeMo RL" }
+
+# Small, offline analysis filesystem copied into the chroot, separate from the
+# Python 3.13 host agent. The existing jailed worker invokes python3.12.
+[feature.sandbox.dependencies]
+python = ">=3.12,<3.13"
+numpy = ">=2,<2.5"
+pillow = ">=11,<13"
+bash = ">=5,<6"
+coreutils = ">=9,<10"
+findutils = ">=4,<5"
+grep = ">=3,<4"
+sed = ">=4,<5"
+ripgrep = ">=14,<16"
+libseccomp = ">=2.5,<3"
